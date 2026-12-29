@@ -57,3 +57,4 @@ text{font-family:system-ui,sans-serif;text-anchor:middle;dominant-baseline:centr
 .medianera{fill:#8a3c12}.interior{fill:#3d4d57}.cartonyeso{fill:#8795a0}.trasdosado{fill:#a9b4bb}.mampara{fill:#4fa3bf}.murete{fill:#b3bdb0}
 .gruesa{stroke-width:.06}.fina{stroke-width:.015}.umbral{stroke:var(--cota);stroke-width:.012}.cajon{stroke-width:.012;stroke:#fff}.flecha{stroke:var(--cota);stroke-width:.015}
 .asa-giro{fill:#fff4dc}.t-asa{stroke:none;font-weight:700;fill:#8a5600}.union{fill:#2e9d5b;stroke:#fff;stroke-width:2;vector-effect:non-scaling-stroke}
+.asa-lado{fill:#e39a1d;stroke:#fff}

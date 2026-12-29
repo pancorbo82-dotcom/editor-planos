@@ -47,3 +47,29 @@ test('un armario cerrado por un pilar gana un costado al darle fondo, y lo pierd
   const q = G.moverMuro(p, 'A1', [0, .4], true); assert.equal(q.muros.length, p.muros.length + 1); assert.ok(area(q, .6, .3) < 1.1); assert.ok(G.soltarArmario(q, 'A1'));
   const z = G.moverMuro(q, 'A1', [0, -.4], true); assert.equal(z.muros.length, p.muros.length);
 });
+test('un armario solo se pega a la cara vista; un pilar, también al fondo', () => {
+  const p = plan(); // M5: tabique vertical, caras en 3,95 y 4,05
+  for (let x = 3.5; x < 4.4; x += .01) { const b = G.pegar({ tipo: 'armario', x, y: 1, ancho: .6, fondo: .6, giro: 0 }, p.muros, .1), i = b.b.x, d = i + .6; if (b.pegado) assert.ok(Math.abs(d - 3.95) < .002 || Math.abs(i - 4.05) < .002, `${i}`); }
+  casi(G.pegar({ tipo: 'pilar', x: 3.98, y: 1, ancho: .3, fondo: .3, giro: 0 }, p.muros, .1).b.x, 3.95);
+});
+test('soltar y fijar un armario es reversible', () => {
+  const p = plan(); p.huecos = []; p.muros.push({ id: 'A1', a: [0, .6], b: [4, .6], tipo: 'tabique', grosor: .1, crece: 0, carga: 'sin confirmar', grupo: 'armario' }); p.huecos.push({ id: 'H9', tipo: 'frente', nombre: '', muro: 'A1', pos: .2, ancho: 3.4, alto: null });
+  const a = area(p, 2, 2), s = G.soltarArmario(p, 'A1'), f = G.fijarArmario(s.plan, s.ids[0]); casi(area(f.plan, 2, 2), a); assert.equal(f.plan.muros.length, p.muros.length);
+  const w = f.plan.muros.find(w => w.grupo === 'armario'); casi(w.a[1], .6); assert.ok(G.moverMuro(f.plan, w.id, [0, .2], true));
+  const l = plan(); l.bloques = [{ id: 'E1', tipo: 'armario', nombre: '', x: 1, y: 1.5, ancho: 1.2, fondo: .6, giro: 0 }]; const z = G.fijarArmario(l, 'E1'); assert.equal(z.plan.muros.filter(w => w.grupo === 'armario').length, 4); casi(area(z.plan, 1.6, 1.8), .4, .11);
+});
+test('separar y volver a unir un muro', () => {
+  const p = plan(), s = G.separar(p, new Set(['M1'])), M = s.muros.filter(w => w.a[1] === 0 && w.b[1] === 0); assert.equal(M.length, 2); casi(area(s, 2, 1.8), 15.8);
+  const u = G.unir(s, 'M1'), w = u.muros.find(w => w.id === 'M1'); assert.equal(u.muros.length, p.muros.length); casi(G.eje(w).L, 6); casi(u.huecos.find(h => h.id === 'H1').pos, 1.2);
+  const m = G.moverMuro(s, 'M1', [0, -.5], true); assert.ok(area(m, 2, 1.8) > 17.5); casi(area(m, 5, 1.6), 7.8, .06);
+});
+test('mover varios a la vez', () => {
+  const p = plan(); p.bloques = [{ id: 'E1', tipo: 'pilar', nombre: '', x: 1, y: 1, ancho: .3, fondo: .3, giro: 0 }];
+  const q = G.moverGrupo(p, new Set(['M2', 'M5', 'E1']), [-.5, 0], true); casi(area(q, 2, 2.5), 15.8 - .09); casi(area(q, 5, 1.6), 9.8); casi(q.bloques[0].x, .5);
+});
+test('una esquina de dos muros elegidos se mueve entera aunque toque un tercero', () => {
+  const p = plan(), m = (id, a, b) => ({ id, a, b, tipo: 'tabique', grosor: .1, crece: 0, carga: 'sin confirmar' }); p.huecos = [];
+  p.muros.push(m('T1', [2, 2], [0, 2]), m('T2', [2, 2], [2, 4]), m('T3', [2, 2], [2.4, 2]));
+  const q = G.moverGrupo(p, new Set(['T1', 'T2']), [-.3, -.3], true), w = i => q.muros.find(x => x.id === i); assert.ok(q);
+  casi(w('T1').a[0], 1.7); casi(w('T1').a[1], 1.7); casi(w('T2').a[0], 1.7); casi(w('T2').a[1], 1.7); casi(w('T2').b[1], 4); casi(w('T1').b[0], 0);
+});

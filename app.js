@@ -20,7 +20,7 @@ const ANADIR = [['muro', 'Muro'], ['puerta', 'Puerta'], ['ventana', 'Ventana'], 
 const AYUDA = { elegir: 'Toca un elemento para elegirlo y arrástralo para moverlo.', muro: 'Arrastra de un punto a otro. Vale cualquier ángulo y se pega a los muros cercanos.', puerta: 'Toca el muro donde va la puerta.', ventana: 'Toca el muro donde va la ventana.', paso: 'Toca el muro donde va el paso.', estancia: 'Toca dentro de la estancia para ponerle nombre.' };
 const ARQUITECTO = 'Un arquitecto debe confirmarlo antes de cualquier obra.';
 
-let proyecto = null, plan = null, vista = null, elegido = null, modo = false, unido = null, menu = false, util = 'elegir', estirar = true, anchoPrevio = 0;
+let proyecto = null, plan = null, vista = null, elegido = null, modo = false, unido = null, menu = false, varios = false, grupo = new Set(), util = 'elegir', estirar = true, anchoPrevio = 0;
 let atras = [], adelante = [], suelos = null, guia = null, avisados = new Set();
 
 const coma = (v, n = 2) => v.toFixed(n).replace('.', ',');
@@ -66,7 +66,7 @@ addEventListener('pagehide', () => guardar(true));
 document.addEventListener('visibilitychange', () => { if (document.hidden) guardar(true); });
 async function abrir(p) {
   if (proyecto) await guardar(true);
-  proyecto = p; plan = p.plan; atras = []; adelante = []; elegido = null; avisados = new Set(); suelos = null;
+  proyecto = p; plan = p.plan; atras = []; adelante = []; elegido = null; grupo.clear(); avisados = new Set(); suelos = null;
   try { localStorage.setItem('editor-planos:abierto', p.id); } catch { /* solo se pierde el recuerdo */ }
   $('vacio').hidden = true; $('titulo').textContent = plan.nombre;
   cerrarPaneles(); encajar(); refrescar();
@@ -101,6 +101,8 @@ async function pintarProyectos() {
     boton('Cambiar nombre', g, async () => { const n = await preguntar('Nombre del proyecto', [['no', 'Cancelar'], ['si', 'Guardar']], plan.nombre); if (n && n !== 'no') { aplicar({ ...Geo.copia(plan), nombre: n.slice(0, 80) }); pintarProyectos(); } });
     boton('Duplicar', g, () => crear({ ...Geo.copia(plan), nombre: (plan.nombre + ' (copia)').slice(0, 100) }, proyecto.original));
     boton('Volver al original', g, async () => { if (await preguntar('¿Volver al plano original?\nPodrás deshacerlo mientras no cierres el proyecto.', [['no', 'Cancelar'], ['si', 'Volver al original']]) === 'si') { elegido = null; aplicar({ ...Geo.copia(proyecto.original), nombre: plan.nombre }); cerrarPaneles(); } });
+    const largos = plan.muros.filter(w => w.tipo === 'tabique' && w.grupo !== 'armario' && Geo.cortes(plan, w).length);
+    if (largos.length) boton('Separar tabiques por estancias', html('div', '', P, 'fila'), () => { cerrarPaneles(); if (aplicar(Geo.separar(plan, new Set(largos.map(w => w.id))))) nota('Tabiques separados: ' + largos.length + '. Puedes deshacerlo.'); });
     html('p', 'Exporta de vez en cuando: si borras los datos del navegador, se pierden los proyectos.', P, 'aviso');
   }
   if (lista.length) html('h3', 'En este dispositivo', P);
@@ -121,7 +123,7 @@ function aplicar(nuevo) {
   atras.push(plan); if (atras.length > 80) atras.shift(); adelante = [];
   plan = nuevo; cambiado(); return true;
 }
-function cambiado() { suelos = null; $('titulo').textContent = plan.nombre; if (!buscar(elegido)) elegido = null; guardar(); refrescar(); }
+function cambiado() { suelos = null; $('titulo').textContent = plan.nombre; if (!buscar(elegido)) elegido = null; for (const i of grupo) if (!buscar(i)) grupo.delete(i); guardar(); refrescar(); }
 function deshacer() { if (atras.length) { adelante.push(plan); plan = atras.pop(); cambiado(); } }
 function rehacer() { if (adelante.length) { atras.push(plan); plan = adelante.pop(); cambiado(); } }
 function variar(lista, id, cambio) { const p = Geo.copia(plan), e = p[lista].find(x => x.id === id); return cambio(e, p) === false ? aplicar(null) : aplicar(p); }
@@ -142,6 +144,7 @@ async function avisarMovimiento(o) {
   if (await preguntar(textoAviso(o), [['no', 'Deshacer el cambio'], ['si', 'Mantener el cambio']]) !== 'si') { deshacer(); adelante = []; refrescar(); }
 }
 async function borrar() {
+  if (grupo.size) return borrarGrupo();
   const o = buscar(elegido); if (!o) return;
   if (estructural(o) && await preguntar('¿Borrar este elemento del plano?\n' + textoAviso(o), [['no', 'Cancelar'], ['si', 'Borrar']]) !== 'si') return;
   elegido = null;
@@ -149,6 +152,36 @@ async function borrar() {
   else { const p = Geo.copia(plan); p[o.lista] = p[o.lista].filter(x => x.id !== o.e.id); aplicar(p); }
   nota('Borrado. Puedes deshacerlo.');
 }
+
+/* ---------- varios elementos a la vez ---------- */
+const elementos = () => [...grupo].map(i => buscar(i)).filter(Boolean);
+function alternarEnGrupo(id) {
+  if (!id) return;
+  const o = buscar(id); let ids = [id];
+  if (o.clase === 'hueco' && o.e.tipo === 'frente') ids = [...Geo.armarioUnido(plan, o.e.muro)]; // el armario va entero
+  else if (o.e.grupo === 'armario') ids = [...Geo.armarioUnido(plan, id)];
+  const quitar = ids.every(i => grupo.has(i)); ids.forEach(i => quitar ? grupo.delete(i) : grupo.add(i));
+}
+function moverElegidos(base, [x, y]) { // si en una dirección no cabe, se mueve al menos en la otra
+  const ejes = Math.abs(x) > Math.abs(y) ? [[x, 0], [0, y]] : [[0, y], [x, 0]];
+  for (const d of [[x, y], ...ejes.filter(d => d[0] || d[1])]) { const p = Geo.moverGrupo(base, grupo, d, estirar); if (p) return p; }
+  return null;
+}
+function avisarGrupo() { const o = elementos().find(x => estructural(x) && x.e.carga === 'de carga') || elementos().find(estructural); if (o) avisarMovimiento(o); }
+async function borrarGrupo() {
+  const l = elementos(), e = l.some(estructural);
+  if (await preguntar(`¿Borrar ${l.length} elementos del plano?` + (e ? '\nAlguno puede formar parte de la estructura del edificio. ' + ARQUITECTO : ''), [['no', 'Cancelar'], ['si', 'Borrar']]) !== 'si') return;
+  const p = Geo.borrarMuros(plan, grupo); for (const k of ['huecos', 'bloques', 'estancias']) p[k] = p[k].filter(x => !grupo.has(x.id)); grupo.clear(); aplicar(p); nota('Borrado. Puedes deshacerlo.');
+}
+function fichaGrupo(f) {
+  const l = elementos(); html('h2', l.length + (l.length === 1 ? ' elemento elegido' : ' elementos elegidos'), f); cerrar(f, () => { grupo.clear(); refrescar(); });
+  const g = html('div', '', f, 'fila'); boton('Borrar', g, borrarGrupo, 'peligro'); boton('Quitar selección', g, () => { grupo.clear(); refrescar(); });
+  html('p', 'Arrastra cualquiera de ellos y se mueven todos. Toca otro para añadirlo o quitarlo.', f, 'ayuda');
+  campo(f, 'Distancia al mover', String(pasoMover).replace('.', ','), v => { pasoMover = v; }, 'cm');
+  const h = html('div', '', f, 'fila'); for (const [t, n, x, y] of [['←', 'Izquierda', -1, 0], ['→', 'Derecha', 1, 0], ['↑', 'Arriba', 0, -1], ['↓', 'Abajo', 0, 1]]) boton(t, h, () => { if (aplicar(moverElegidos(plan, [x * pasoMover / 100, y * pasoMover / 100]))) avisarGrupo(); }).setAttribute('aria-label', n);
+  casillaEstirar(f);
+}
+function casillaEstirar(f) { const l = html('label', '', f, 'campo casilla'), c = document.createElement('input'); c.type = 'checkbox'; c.checked = estirar; c.id = 'estirar'; c.onchange = () => { estirar = c.checked; }; l.append(c, 'Estirar los muros unidos'); }
 
 /* ---------- dibujo ---------- */
 const escala = () => svg.clientWidth / vista.w; // píxeles por metro
@@ -164,7 +197,7 @@ function dibujar() {
   const muros = murosVisibles(), porId = new Map(muros.map(w => [w.id, w]));
   suelos ??= Geo.calcular(plan);
   const suelo = el('g', {}, svg), gm = el('g', {}, svg), gh = el('g', {}, svg), gb = el('g', {}, svg), gt = el('g', {}, svg);
-  const clase = (c, id) => c + (id === elegido ? ' elegido' : '');
+  const clase = (c, id) => c + (id === elegido || grupo.has(id) ? ' elegido' : '');
   el('path', { d: Geo.suelo(suelos), class: 'suelo' }, suelo);
   for (const w of [...muros].sort((a, b) => ORDEN.indexOf(a.tipo) - ORDEN.indexOf(b.tipo))) el('polygon', { points: pts(cuerpo(w, muros)), class: clase(w.tipo + (!capas.carga || LIGEROS.includes(w.tipo) ? '' : w.carga === 'de carga' ? ' carga-si' : w.carga === 'no de carga' ? ' carga-no' : ''), w.id), 'data-id': w.id }, gm);
   const texto = (p, t, cl, tam, giro) => el('text', { x: p[0], y: p[1], class: cl, 'font-size': tam, ...(giro ? { transform: `rotate(${giro} ${p[0]} ${p[1]})` } : {}) }, gt, t);
@@ -195,7 +228,7 @@ function dibujar() {
   if (capas.nombres) {
     const vistos = new Map();
     for (const r of plan.estancias) {
-      const t = px(9.5, .2), c = Geo.recinto(suelos, r.centro), filas = [[k < 40 && r.corto || r.nombre, 't-nombre' + (r.id === elegido ? ' t-guia' : ''), t]];
+      const t = px(9.5, .2), c = Geo.recinto(suelos, r.centro), filas = [[k < 40 && r.corto || r.nombre, 't-nombre' + (r.id === elegido || grupo.has(r.id) ? ' t-guia' : ''), t]];
       if (!c) filas.push(['sin cerrar', 't-medida', t * .9]);
       else if (vistos.has(c.n)) filas.push(['unida a ' + vistos.get(c.n), 't-medida', t * .8]);
       else {
@@ -212,7 +245,7 @@ function dibujar() {
     texto([(c.a[0] + c.b[0]) / 2, (c.a[1] + c.b[1]) / 2], c.texto, 't-cota', px(11, .24), vertical([dx, dy]));
   }
   const o = modo && buscar(elegido);
-  if (o) for (const a of asas(o)) { el('circle', { cx: a.p[0], cy: a.p[1], r: (a.t === 'giro' ? 10 : 9) / k, class: a.t === 'giro' ? 'asa asa-giro' : 'asa' }, gt); if (a.t === 'giro') texto(a.p, '↻', 't-asa', 14 / k); }
+  if (o) for (const a of asas(o)) { el('circle', { cx: a.p[0], cy: a.p[1], r: (a.t === 'giro' ? 10 : a.t === 'lado' ? 7 : 9) / k, class: a.t === 'giro' ? 'asa asa-giro' : a.t === 'lado' ? 'asa asa-lado' : 'asa' }, gt); if (a.t === 'giro') texto(a.p, '↻', 't-asa', 14 / k); }
   if (o?.clase === 'muro') { const { d, n, L, lo, hi } = eje(o.e), s = n[1] < 0 || (Math.abs(n[1]) < 1e-6 && n[0] > 0) ? -1 : 1; texto(mas(mas(o.e.a, d, L / 2), n, s > 0 ? hi + px(12, .16) : lo - px(12, .16)), (o.e.aprox ? '≈ ' : '') + coma(Geo.libre(o.e, plan.muros)) + ' m', 't-guia', px(13, .18), vertical(d)); }
   if (o?.clase === 'bloque' && gesto) texto(mas(ejesBloque(o.e).c, [0, -1], Math.hypot(o.e.ancho, o.e.fondo) / 2 + 34 / k), cm(o.e.ancho) + ' × ' + cm(o.e.fondo) + ' cm', 't-guia', 14 / k);
   if (unido) el('circle', { cx: unido[0], cy: unido[1], r: 7 / k, class: 'union' }, gt);
@@ -260,7 +293,11 @@ function asas(o) {
     const { d, n, L } = eje(o.e), c = mas(o.e.a, d, L / 2), arriba = n[1] < 0 || (Math.abs(n[1]) < 1e-6 && n[0] > 0) ? 1 : -1;
     return [{ t: 'a', p: mas(o.e.a, d, -16 / k) }, { t: 'b', p: mas(o.e.b, d, 16 / k) }, ...(o.e.grupo === 'armario' ? [] : [{ t: 'giro', p: mas(c, n, arriba * 44 / k) }])];
   }
-  if (o.clase === 'bloque') { const { u, v } = ejesBloque(o.e), q = rectBloque(o.e); return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j], z) => ({ t: 'esquina', i, j, p: mas(mas(q[z], u, i * 13 / k), v, j * 13 / k) })); }
+  if (o.clase === 'bloque') { const { u, v } = ejesBloque(o.e), q = rectBloque(o.e); const c = ejesBloque(o.e).c, l = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j], z) => ({ t: 'esquina', i, j, p: mas(mas(q[z], u, i * 13 / k), v, j * 13 / k) }));
+    // De un lado: cambia solo el ancho o solo el fondo. Se muestran si hay sitio para el dedo.
+    if (o.e.ancho * k > 34) for (const j of [-1, 1]) l.push({ t: 'lado', i: 0, j, p: mas(c, v, j * (o.e.fondo / 2 + 13 / k)) });
+    if (o.e.fondo * k > 34) for (const i of [-1, 1]) l.push({ t: 'lado', i, j: 0, p: mas(c, u, i * (o.e.ancho / 2 + 13 / k)) });
+    return l; }
   return [];
 }
 
@@ -312,6 +349,7 @@ svg.addEventListener('pointerdown', e => {
     movido = 0; gesto = { tipo: 'vista', p }; unido = null;
     const k = escala();
     if (modo && util === 'muro') { const a = iman(p); gesto = { tipo: 'trazar', a }; guia = { a, b: a }; }
+    else if (modo && varios && util === 'elegir') { if (elementos().some(o => distElemento(o, p) < 14 / k)) gesto = { tipo: 'grupo', p, base: plan }; }
     else if (modo && util === 'elegir') {
       let o = buscar(elegido); const a = o && asas(o).map(a => ({ ...a, l: dist(p, a.p) })).sort((x, y) => x.l - y.l)[0];
       if (a && a.l < 20 / k) gesto = { tipo: 'asa', a, o, p, base: plan };
@@ -337,7 +375,8 @@ function arrastrar(p) {
   const g = gesto; unido = null;
   if (g.tipo === 'trazar') { guia.b = iman(p, g.a); return; }
   const delta = [p[0] - g.p[0], p[1] - g.p[1]], o = g.o; let nuevo = null;
-  if (g.tipo === 'asa' && o.clase === 'bloque') { nuevo = Geo.copia(g.base); const l = nuevo.bloques, i = l.findIndex(b => b.id === o.e.id), { u, v } = ejesBloque(o.e), q = mas(mas(p, u, -g.a.i * 13 / escala()), v, -g.a.j * 13 / escala()); l[i] = Geo.estirarBloque(o.e, g.a.i, g.a.j, q, nuevo.muros, TIRA() * .6); }
+  if (g.tipo === 'grupo') nuevo = moverElegidos(g.base, [P5(delta[0]), P5(delta[1])]);
+  else if (g.tipo === 'asa' && o.clase === 'bloque') { nuevo = Geo.copia(g.base); const l = nuevo.bloques, i = l.findIndex(b => b.id === o.e.id), { u, v } = ejesBloque(o.e), q = mas(mas(p, u, -g.a.i * 13 / escala()), v, -g.a.j * 13 / escala()); l[i] = Geo.estirarBloque(o.e, g.a.i, g.a.j, q, nuevo.muros, TIRA() * .6); }
   else if (g.tipo === 'asa' && g.a.t === 'giro') {
     const e = eje(o.e), c = mas(o.e.a, e.d, e.L / 2), ang = q => -Math.atan2(q[1] - c[1], q[0] - c[0]) * 180 / Math.PI; let a = Geo.angulo(o.e) + ang(p) - ang(g.p);
     const z = Math.round(a / 15) * 15; a = Math.abs(a - z) < 3 ? z : Math.round(a); nuevo = Geo.girarMuro(g.base, o.e.id, a); const w = nuevo.muros.find(x => x.id === o.e.id); guia = { a: w.a, b: w.b };
@@ -369,14 +408,18 @@ function soltar(e) {
   if (g.base && movido > 6) {
     if (e.type !== 'pointerup' || plan === g.base) { plan = g.base; suelos = null; refrescar(); if (g.tope) nota('No cabe: aplastaría una puerta, una ventana o un muro.'); return; }
     const hecho = plan; plan = g.base; const cambia = JSON.stringify(hecho) !== JSON.stringify(plan); suelos = null;
-    if (cambia) { aplicar(hecho); avisarMovimiento(g.o); } else refrescar();
+    if (cambia) { aplicar(hecho); g.tipo === 'grupo' ? avisarGrupo() : avisarMovimiento(g.o); } else { refrescar(); if (g.tope) nota('No cabe: aplastaría una puerta, una ventana o un muro.'); }
     return;
   }
-  if (e.type === 'pointerup' && movido <= 6) toque(metros(local(e)));
+  if (e.type === 'pointerup' && movido <= 6) toque(metros(local(e)), e.shiftKey);
 }
 svg.addEventListener('pointerup', soltar); svg.addEventListener('pointercancel', soltar);
 svg.addEventListener('wheel', e => { e.preventDefault(); acercar(Math.exp(-e.deltaY * .0015), ...local(e)); }, { passive: false });
-function toque(p) {
+function toque(p, mayus) {
+  if (modo && util === 'elegir' && (varios || mayus)) {
+    if (!varios) { varios = true; if (elegido) alternarEnGrupo(elegido); elegido = null; }
+    alternarEnGrupo(tocar(p)); refrescar(); return;
+  }
   if (!modo || util === 'elegir') { elegido = tocar(p); refrescar(); return; }
   const n = Geo.copia(plan);
   if (['puerta', 'ventana', 'paso'].includes(util)) {
@@ -412,8 +455,9 @@ const horizontal = w => { const d = eje(w).d; return Math.abs(d[0]) >= Math.abs(
 const nombreExt = (w, e) => { const o = e === 'a' ? w.b : w.a, x = w[e]; return horizontal(w) ? (x[0] < o[0] ? 'Izquierdo' : 'Derecho') : (x[1] < o[1] ? 'Superior' : 'Inferior'); };
 let pasoMover = 5, extremo = 'b', paredes = { x: 1, y: 1 };
 function ficha() {
-  const f = $('ficha'), o = plan && buscar(elegido), arriba = f.dataset.id === elegido ? f.scrollTop : 0; f.replaceChildren(); f.hidden = !o; f.dataset.id = elegido || ''; document.body.classList.toggle('con-ficha', !!o);
+  const f = $('ficha'), o = plan && (modo && grupo.size ? { e: {} } : buscar(elegido)), arriba = f.dataset.id === elegido ? f.scrollTop : 0; f.replaceChildren(); f.hidden = !o; f.dataset.id = elegido || ''; document.body.classList.toggle('con-ficha', !!o);
   if (!o) return;
+  if (modo && grupo.size) { fichaGrupo(f); return; }
   const e = o.e; cerrar(f, () => { elegido = null; refrescar(); });
   html('h2', o.clase === 'estancia' ? e.nombre : TIPOS[e.tipo] + (e.nombre && e.tipo !== 'frente' ? ': ' + e.nombre : ''), f);
   if (modo) accionesFicha(f, o);
@@ -423,10 +467,14 @@ function ficha() {
 function accionesFicha(f, o) {
   const e = o.e, g = html('div', '', f, 'fila'), muro = o.clase === 'muro' ? e : e.tipo === 'frente' ? plan.muros.find(w => w.id === e.muro) : null;
   if (e.tipo !== 'frente') boton('Borrar', g, borrar, 'peligro');
+  if (e.tipo === 'armario') {
+    boton('Fijar en su sitio', g, () => { const r = Geo.fijarArmario(plan, e.id); elegido = r.id; if (aplicar(r.plan)) nota('Armario fijado. Arrastra la línea discontinua para cambiar solo el fondo.'); });
+    html('p', 'Suelto: se mueve entero. Los puntos de los lados cambian solo el ancho o solo el fondo. «Fijar en su sitio» lo deja quieto y podrás volver a soltarlo.', f, 'ayuda');
+  }
   if (muro?.grupo !== 'armario') return;
-  if (Geo.soltarArmario(plan, muro.id)) boton('Mover entero', g, () => { const r = Geo.soltarArmario(plan, muro.id); elegido = r.ids[0]; if (aplicar(r.plan)) nota('Ahora es un mueble suelto: arrástralo, gíralo o tira de sus esquinas.' + (r.ids.length > 1 ? ' Se ha separado en ' + r.ids.length + ' cuerpos.' : '')); });
+  if (Geo.soltarArmario(plan, muro.id)) boton('Mover entero', g, () => { const r = Geo.soltarArmario(plan, muro.id); elegido = r.ids[0]; if (aplicar(r.plan)) nota('Armario suelto: arrástralo. Cuando esté en su sitio, pulsa «Fijar en su sitio».' + (r.ids.length > 1 ? ' Se ha separado en ' + r.ids.length + ' cuerpos.' : '')); });
   boton('Quitar armario', g, async () => { if (await preguntar('¿Quitar el armario entero?\nSe borran sus tabiques propios y el frente. Los muros que separan estancias se quedan.', [['no', 'Cancelar'], ['si', 'Quitar']]) === 'si') { elegido = null; aplicar(Geo.borrarMuros(plan, Geo.armarioUnido(plan, muro.id))); nota('Armario quitado. Puedes deshacerlo.'); } }, 'peligro');
-  if (e.tipo === 'frente') html('p', 'Arrastra la línea discontinua para dar más o menos fondo al armario. «Mover entero» lo convierte en un mueble suelto.', f, 'ayuda');
+  if (e.tipo === 'frente') html('p', 'Arrastra la línea discontinua para dar más o menos fondo al armario. «Mover entero» lo suelta para llevarlo a otro sitio; después puedes volver a fijarlo.', f, 'ayuda');
 }
 function verMuro(f, w) {
   const b = LIGEROS.includes(w.tipo);
@@ -450,7 +498,11 @@ function editarMuro(f, w) {
   const mover = s => { const k = (hz ? n[1] : n[0]) > 0 ? s : -s; if (aplicar(Geo.moverMuro(plan, w.id, [n[0] * k * pasoMover / 100, n[1] * k * pasoMover / 100], estirar))) avisarMovimiento({ clase: 'muro', e: w }); };
   campo(f, 'Distancia al mover', String(pasoMover).replace('.', ','), v => { pasoMover = v; }, 'cm');
   boton(hz ? '↑ Subir' : '← Izquierda', g, () => mover(-1)); boton(hz ? '↓ Bajar' : 'Derecha →', g, () => mover(1)); f.append(g);
-  const l = html('label', '', f, 'campo casilla'), c = document.createElement('input'); c.type = 'checkbox'; c.checked = estirar; c.id = 'estirar'; c.onchange = () => { estirar = c.checked; }; l.append(c, 'Estirar los muros unidos');
+  casillaEstirar(f);
+  if (w.grupo !== 'armario') {
+    const t = html('div', '', f, 'fila'); if (Geo.cortes(plan, w).length) boton('Separar por estancias', t, () => { if (aplicar(Geo.separar(plan, new Set([w.id])))) nota('Separado. Cada tramo se mueve por su cuenta.'); });
+    if (Geo.vecino(plan, w)) boton('Unir tramos alineados', t, () => { if (aplicar(Geo.unir(plan, w.id))) nota('Tramos unidos en un solo muro.'); });
+  }
   selector(f, 'Tipo', [...ORDEN].reverse().map(t => [t, TIPOS[t]]), w.tipo, v => cambiar(x => { if (x.grosor === GROSOR[x.tipo]) x.grosor = GROSOR[v]; x.tipo = v; delete x.alto; }));
   if (ALTO[w.tipo]) campo(f, 'Altura', cm(w.alto || ALTO[w.tipo]), v => v >= 5 && v / 100 <= plan.alturaTecho ? cambiar(x => { x.alto = mm(v / 100); }) : (nota('La altura debe estar entre 5 cm y el techo.'), ficha()), 'cm');
   if (!LIGEROS.includes(w.tipo)) { selector(f, 'Función', Geo.CARGAS.map(c => [c, c[0].toUpperCase() + c.slice(1)]), w.carga, v => cambiar(x => { x.carga = v; })); html('p', ARQUITECTO, f, 'aviso'); }
@@ -486,7 +538,7 @@ function editarBloque(f, b) {
   campo(f, 'Ancho', cm(b.ancho), medida('ancho'), 'cm'); campo(f, 'Fondo', cm(b.fondo), medida('fondo'), 'cm');
   campo(f, 'Giro', coma(b.giro || 0, 1).replace(',0', ''), v => cambiar(x => { x.giro = v % 360; }), '°');
   boton('Girar 90°', html('div', '', f, 'fila'), () => cambiar(x => { x.giro = ((x.giro || 0) + 90) % 360; }));
-  html('p', 'Tira de las esquinas para cambiar el tamaño. Al acercarlo a un muro, se pega.', f, 'ayuda');
+  if (b.tipo !== 'armario') html('p', 'Tira de los puntos para cambiar el tamaño. Al acercarlo a un muro, se pega.', f, 'ayuda');
   if (['pilar', 'resalte'].includes(b.tipo)) html('p', 'Puede ser estructura. ' + ARQUITECTO, f, 'aviso');
 }
 function editarEstancia(f, r) {
@@ -525,15 +577,16 @@ alternar('verCapas', 'capas', pintarCapas); alternar('verProyectos', 'proyectos'
 function pintarBarra() {
   const B = $('barra'), x = B.scrollLeft; B.replaceChildren(); if (!modo) { $('menu').hidden = true; return; }
   const d = boton('↶', B, deshacer), r = boton('↷', B, rehacer); d.setAttribute('aria-label', 'Deshacer'); d.title = 'Deshacer'; r.setAttribute('aria-label', 'Rehacer'); r.title = 'Rehacer'; d.disabled = !atras.length; r.disabled = !adelante.length; html('span', '', B, 'sep');
-  const e = boton('Elegir', B, () => { util = 'elegir'; menu = false; refrescar(); nota(AYUDA.elegir); }); e.setAttribute('aria-pressed', String(util === 'elegir' && !menu)); e.dataset.util = 'elegir';
-  const t = boton(util === 'elegir' ? '+ Añadir' : '+ ' + ANADIR.find(x => x[0] === util)[1], B, () => { menu = !menu; cerrarPaneles(); if (menu) elegido = null; refrescar(); }); t.id = 'anadir'; t.setAttribute('aria-pressed', String(util !== 'elegir')); t.setAttribute('aria-expanded', String(menu));
+  const e = boton('Elegir', B, () => { util = 'elegir'; menu = varios = false; grupo.clear(); refrescar(); nota(AYUDA.elegir); }); e.setAttribute('aria-pressed', String(util === 'elegir' && !menu && !varios)); e.dataset.util = 'elegir';
+  const z = boton('Varios', B, () => { util = 'elegir'; menu = false; varios = !varios; grupo.clear(); if (varios && elegido) alternarEnGrupo(elegido); elegido = null; refrescar(); nota(varios ? 'Toca los elementos que quieras mover juntos y arrastra uno de ellos.' : AYUDA.elegir); }); z.id = 'varios'; z.setAttribute('aria-pressed', String(varios && !menu));
+  const t = boton(util === 'elegir' ? '+ Añadir' : '+ ' + ANADIR.find(x => x[0] === util)[1], B, () => { menu = !menu; cerrarPaneles(); if (menu) { elegido = null; varios = false; grupo.clear(); } refrescar(); }); t.id = 'anadir'; t.setAttribute('aria-pressed', String(util !== 'elegir')); t.setAttribute('aria-expanded', String(menu));
   B.scrollLeft = x; pintarMenu();
 }
 function pintarMenu() {
   const M = $('menu'); M.hidden = !(modo && menu); M.replaceChildren(); if (M.hidden) return;
   for (const [k, t] of ANADIR) boton(t, M, () => { util = k; menu = false; elegido = null; refrescar(); nota(AYUDA[k] || 'Toca el punto donde quieres colocarlo. Cerca de un muro, se pega a él.'); }).dataset.util = k;
 }
-function editar(si) { modo = si; util = 'elegir'; menu = false; guia = unido = null; $('editar').setAttribute('aria-pressed', String(si)); $('editar').textContent = si ? 'Terminar' : 'Editar'; $('barra').hidden = !si; cerrarPaneles(); if (plan) { refrescar(); if (si) nota(AYUDA.elegir); } }
+function editar(si) { modo = si; util = 'elegir'; menu = varios = false; grupo.clear(); guia = unido = null; $('editar').setAttribute('aria-pressed', String(si)); $('editar').textContent = si ? 'Terminar' : 'Editar'; $('barra').hidden = !si; cerrarPaneles(); if (plan) { refrescar(); if (si) nota(AYUDA.elegir); } }
 $('editar').onclick = () => plan ? editar(!modo) : nota('Primero abre o crea un plano.');
 $('abrir2').onclick = () => $('archivo').click(); $('nuevo2').onclick = () => crear(enBlanco()).then(() => editar(true));
 $('archivo').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) await importar(await f.text()); };
@@ -543,7 +596,7 @@ addEventListener('keydown', e => {
   if (!modo || $('dialogo').open || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
   const k = e.key.toLowerCase();
   if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); e.shiftKey ? rehacer() : deshacer(); } else if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); rehacer(); }
-  else if (k === 'delete' || k === 'backspace') { e.preventDefault(); borrar(); } else if (k === 'escape') { elegido = null; util = 'elegir'; menu = false; refrescar(); }
+  else if (k === 'delete' || k === 'backspace') { e.preventDefault(); borrar(); } else if (k === 'escape') { elegido = null; util = 'elegir'; menu = varios = false; grupo.clear(); refrescar(); }
 });
 new ResizeObserver(() => {
   if (!vista || !plan || !svg.clientWidth) return;

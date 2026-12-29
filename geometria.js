@@ -521,6 +521,9 @@ const Geo = (() => {
     for (const k of ['muros', 'huecos', 'bloques', 'estancias', 'cotas']) { p[k] ??= []; exige(Array.isArray(p[k]) && p[k].length < 2000 && p[k].every(e => e && typeof e === 'object'), 'Archivo dañado: ' + k + '.'); }
     p.nombre = texto(p.nombre) || 'Plano sin nombre'; delete p.suelos;
     if (!(num(p.alturaTecho) && p.alturaTecho > 1)) p.alturaTecho = 2.5;
+    if (p.exterior !== undefined) { // orientación, vista y sol de la vista en 3D
+      const x = p.exterior || {}, g = (v, d) => num(v) ? ((v % 360) + 360) % 360 : d; p.exterior = { vista: typeof x.vista === 'string' && /^[a-z0-9_]{0,60}$/.test(x.vista) ? x.vista : '', norte: g(x.norte, 0), giro: g(x.giro, 0), sol: g(x.sol, 215), altura: num(x.altura) ? Math.min(80, Math.max(0, x.altura)) : 38, lamparas: x.lamparas !== false };
+    }
     p.notas = Array.isArray(p.notas) ? p.notas.map(String).slice(0, 50) : [];
     p.superficies = Array.isArray(p.superficies) ? p.superficies.filter(s => Array.isArray(s) && s.length === 2).map(s => s.map(String)) : [];
     const ids = new Set(), id = e => { exige(typeof e.id === 'string' && e.id && !ids.has(e.id), 'Archivo dañado: identificador.'); ids.add(e.id); };

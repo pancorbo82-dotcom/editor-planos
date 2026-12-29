@@ -14,6 +14,7 @@
 <body>
 <header>
   <h1 id="titulo">Editor de planos</h1>
+  <button id="ver3d" aria-pressed="false" aria-label="Ver en 3D">3D</button>
   <button id="verProyectos" aria-expanded="false" aria-controls="proyectos">Proyectos</button>
   <button id="verCapas" aria-expanded="false" aria-controls="capas">Vista</button>
   <button id="editar" aria-pressed="false">Editar</button>
@@ -21,6 +22,10 @@
 </header>
 <main>
   <svg id="plano" role="img" aria-label="Plano de la vivienda"></svg>
+  <section id="volumen" aria-label="Vista en 3D" hidden>
+    <div id="luz" class="panel" hidden></div>
+    <div id="mando3d"><select id="lugar" aria-label="Desde dónde mirar"></select><button id="techo3d" aria-pressed="false">Techo</button><button id="verLuz" aria-expanded="false" aria-controls="luz">Luz real</button></div>
+  </section>
   <section id="vacio" hidden>
     <h2>Empieza un plano</h2>
     <p>Los proyectos se guardan en este dispositivo. No se envían a ningún sitio.</p>
@@ -43,6 +48,8 @@
 <footer id="barra" hidden role="toolbar" aria-label="Herramientas de edición"></footer>
 <dialog id="dialogo"><p></p><form method="dialog"></form></dialog>
 <script src="geometria.js"></script>
+<script src="volumen.js"></script>
+<script src="vista3d.js"></script>
 <script src="datos.js"></script>
 <script src="app.js"></script>
 </body>

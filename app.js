@@ -97,7 +97,7 @@ async function abrir(p) {
   proyecto = p; plan = Geo.separarFrentes(p.plan); if (p.original) Geo.separarFrentes(p.original); atras = []; adelante = []; elegido = null; grupo.clear(); avisados = new Set(); suelos = null;
   try { localStorage.setItem('editor-planos:abierto', p.id); } catch { /* solo se pierde el recuerdo */ }
   $('vacio').hidden = true; $('titulo').textContent = plan.nombre;
-  cerrarPaneles(); encajar(); refrescar();
+  cerrarPaneles(); encajar(); refrescar(); if (en3d) await ver3d(true);
 }
 async function crear(plan, original) {
   const p = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), nombre: plan.nombre, fecha: Date.now(), plan, original: Geo.copia(original || plan) };
@@ -700,11 +700,61 @@ function pintarMenu() {
   for (const [k, t] of ANADIR) boton(t + (MODELOS[k] ? ' ›' : ''), M, () => { if (MODELOS[k]) { menu = k; pintarMenu(); } else usar(k, null); }).dataset.util = k;
 }
 function editar(si) { modo = si; util = 'elegir'; menu = varios = false; grupo.clear(); guia = unido = null; $('editar').setAttribute('aria-pressed', String(si)); $('editar').textContent = si ? 'Terminar' : 'Editar'; $('barra').hidden = !si; cerrarPaneles(); if (plan) { refrescar(); if (si) nota(AYUDA.elegir); } }
-$('editar').onclick = () => plan ? editar(!modo) : nota('Primero abre o crea un plano.');
+$('editar').onclick = () => plan ? (en3d && ver3d(false), editar(!modo)) : nota('Primero abre o crea un plano.');
 $('abrir2').onclick = () => $('archivo').click(); $('nuevo2').onclick = () => crear(enBlanco()).then(() => editar(true));
 $('archivo').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) await importar(await f.text()); };
 $('ejemplo').onclick = async () => { let t; try { const r = await fetch('ejemplos/estudio.plano.json'); if (!r.ok) throw 0; t = await r.text(); } catch { return nota('El ejemplo no está disponible.'); } importar(t); };
 $('mas').onclick = () => acercar(1.4); $('menos').onclick = () => acercar(1 / 1.4); $('ajustar').onclick = () => plan && encajar();
+
+/* ---------- 3D ---------- */
+let en3d = false, turno3d = 0; const sol3d = { sol: 215, altura: 38, lamparas: true, calidad: 256 };
+const RUMBOS = ['arriba', 'arriba a la derecha', 'la derecha', 'abajo a la derecha', 'abajo', 'abajo a la izquierda', 'la izquierda', 'arriba a la izquierda'];
+function cargar3d() { // la biblioteca pesa: solo se pide al entrar
+  return window.Tres ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement('script'), dentro = $('tres-incluido'); if (dentro) { s.textContent = dentro.textContent; document.head.append(s); return window.Tres ? ok() : no(); } s.src = 'lib/tres.js'; s.onload = ok; s.onerror = () => { s.remove(); no(); }; document.head.append(s); });
+}
+async function ver3d(si) {
+  if (si && !plan) return nota('Primero abre o crea un plano.');
+  const t = ++turno3d; if (si && modo) editar(false); Vista3D.cerrar(); en3d = si; $('volumen').hidden = !si; document.body.classList.toggle('en-3d', si); $('ver3d').setAttribute('aria-pressed', String(si)); $('ver3d').textContent = si ? '2D' : '3D'; $('ver3d').setAttribute('aria-label', si ? 'Volver al plano' : 'Ver en 3D');
+  cerrarLuz(); cerrarPaneles(); if (!si) { refrescar(); return; }
+  elegido = null; ficha(); nota('Preparando la vista en 3D…');
+  try {
+    try { await cargar3d(); } catch { throw new Error('No se ha podido cargar la parte 3D. Comprueba la conexión y prueba otra vez.'); }
+    await new Promise(ok => requestAnimationFrame(() => setTimeout(ok))); if (t !== turno3d) return;
+    if (!plan.muros.length && !plan.bloques.length) throw new Error('El plano está vacío. Dibuja algún muro para verlo en 3D.');
+    const r = Vista3D.abrir($('volumen'), plan), S = $('lugar'); S.replaceChildren(new Option('Desde fuera', '')); for (const e of r.estancias) S.append(new Option(e.nombre, e.id));
+    Vista3D.ajustar(sol3d); $('techo3d').setAttribute('aria-pressed', 'false'); $('techo3d').disabled = false;
+    const V = Vista3D.estado; V.cambio = n => { S.value = n ? V.vol.estancias.find(e => e.reg === n)?.id ?? '' : ''; $('techo3d').disabled = !!n; };
+    V.perdido = () => { ver3d(false); preguntar('El dispositivo se ha quedado sin memoria gráfica y ha cerrado la vista en 3D. El plano no se ha perdido. Prueba con menos calidad o cierra otras pestañas.', [['no', 'Entendido']]); };
+    nota('Gira con un dedo o el ratón. Toca una estancia para entrar.' + (r.supuestas.length ? ' Hay ' + r.supuestas.length + (r.supuestas.length === 1 ? ' hueco' : ' huecos') + ' sin altura en el plano: se usan medidas habituales.' : ''));
+  } catch (e) { if (t === turno3d) { await ver3d(false); nota(e.message); } }
+}
+function cerrarLuz() { $('luz').hidden = true; $('verLuz').setAttribute('aria-expanded', 'false'); }
+function pintarLuz(mensaje) {
+  const P = $('luz'); P.replaceChildren(); cerrar(P, cerrarLuz); html('h2', 'Luz real', P); $('luz').hidden = false; $('verLuz').setAttribute('aria-expanded', 'true');
+  if (!Vista3D.estado.puede) { html('p', 'Este dispositivo no permite calcular la luz. La vista en 3D normal sí funciona.', P, 'aviso'); return; }
+  html('p', 'Tu dispositivo calcula cómo rebota la luz por toda la vivienda. Puede tardar varios minutos y calentar el equipo.', P, 'ayuda');
+  const hacia = html('p', '', P, 'ayuda'), dice = () => { hacia.textContent = sol3d.altura > 0 ? 'El sol entra desde ' + RUMBOS[Math.round(sol3d.sol / 45) % 8] + ' del plano.' : 'Sin sol: solo cielo y lámparas.'; };
+  const barra = (texto, clave, a, b, paso) => { const l = html('label', texto, P, 'campo'), i = document.createElement('input'); i.type = 'range'; i.min = a; i.max = b; i.step = paso; i.value = sol3d[clave]; i.id = 'luz-' + clave; i.oninput = () => { sol3d[clave] = +i.value; dice(); Vista3D.ajustar({ [clave]: +i.value }); }; l.append(i); };
+  barra('Dirección del sol', 'sol', 0, 355, 5); barra('Altura del sol', 'altura', 0, 75, 1); dice();
+  const l = html('label', '', P, 'campo casilla'), c = document.createElement('input'); c.type = 'checkbox'; c.id = 'luz-lamparas'; c.checked = sol3d.lamparas; c.onchange = () => { sol3d.lamparas = c.checked; Vista3D.ajustar({ lamparas: c.checked }); }; l.append(c, 'Lámparas de techo encendidas');
+  const q = html('label', 'Calidad', P, 'campo'), s = document.createElement('select'); s.id = 'luz-calidad'; for (const [n, t] of [[64, 'Prueba rápida'], [256, 'Buena'], [1024, 'Máxima']]) s.append(new Option(t, n, false, n === sol3d.calidad)); s.onchange = () => { sol3d.calidad = +s.value; }; q.append(s);
+  const f = html('div', '', P, 'fila'); boton('Calcular luz', f, calcularLuz, 'principal').id = 'calcular'; if (mensaje) { const p = html('p', mensaje, P, 'aviso'); p.id = 'luz-fin'; p.setAttribute('role', 'status'); }
+}
+const duracion = s => s < 90 ? Math.max(1, Math.round(s)) + ' s' : Math.round(s / 60) + ' min';
+async function calcularLuz() {
+  const P = $('luz'), t = turno3d; P.querySelectorAll('input,select').forEach(x => { x.disabled = true; }); const f = P.querySelector('.fila'); f.replaceChildren(); P.querySelector('.aviso')?.remove(); P.querySelector('.cerrar').hidden = true;
+  const b = document.createElement('progress'); b.max = 1; b.value = 0; b.setAttribute('aria-label', 'Avance del cálculo'); f.before(b); const d = html('p', 'Preparando…', P, 'ayuda'); f.before(d); boton('Parar y quedarme con esto', f, () => Vista3D.parar()).id = 'parar';
+  let fin = '', bloqueo = null; try { bloqueo = await navigator.wakeLock?.request('screen'); } catch { /* la pantalla puede apagarse */ }
+  try {
+    let q = null; await new Promise(ok => setTimeout(ok, 30));
+    const bien = await Vista3D.calcular(sol3d.calidad, (n, total, s, N) => { q = { n, total, s, N }; b.value = n / total; d.textContent = 'Pasada ' + n + ' de ' + total + (n > 1 && n < total ? '. Quedan unos ' + duracion(s / n * (total - n)) : '') + '. Ya puedes moverte.'; });
+    fin = bien ? 'Luz calculada en ' + duracion(q.s) + ' (' + q.n + ' pasadas, imagen de ' + q.N + '). Si cambias el sol o el plano, hay que calcularla otra vez.' : 'Se ha parado antes de terminar la primera pasada.';
+  } catch (e) { fin = 'Este dispositivo no ha podido con el cálculo. La vista normal sigue funcionando.'; console.error(e); }
+  bloqueo?.release().catch(() => {}); if (t === turno3d && en3d) pintarLuz(fin);
+}
+$('ver3d').onclick = () => ver3d(!en3d); $('lugar').onchange = e => { e.target.value ? Vista3D.irA(e.target.value) : Vista3D.fuera(); };
+$('techo3d').onclick = e => { const si = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', String(si)); Vista3D.ajustar({ techo: si }); };
+$('verLuz').onclick = () => { if ($('luz').hidden) { cerrarPaneles(); pintarLuz(); } else if (!Vista3D.estado?.calculando) cerrarLuz(); };
 addEventListener('keydown', e => {
   if (!modo || $('dialogo').open || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
   const k = e.key.toLowerCase();

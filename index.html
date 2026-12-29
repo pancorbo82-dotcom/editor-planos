@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Editor de planos</title>
-<meta name="description" content="Visor de planos de vivienda con medidas">
+<meta name="description" content="Editor de planos de vivienda con medidas">
 <meta name="theme-color" content="#1f3a4d">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icono.svg" type="image/svg+xml">
@@ -14,28 +14,34 @@
 <body>
 <header>
   <h1 id="titulo">Editor de planos</h1>
-  <button id="abrir" class="principal">Abrir archivo</button>
-  <button id="verCapas" aria-expanded="false" aria-controls="capas">Capas</button>
-  <button id="verInfo" aria-expanded="false" aria-controls="info">Datos</button>
+  <button id="verProyectos" aria-expanded="false" aria-controls="proyectos">Proyectos</button>
+  <button id="verCapas" aria-expanded="false" aria-controls="capas">Vista</button>
+  <button id="editar" aria-pressed="false">Editar</button>
   <input id="archivo" type="file" accept=".json,application/json" hidden>
 </header>
 <main>
   <svg id="plano" role="img" aria-label="Plano de la vivienda"></svg>
-  <section id="vacio">
-    <h2>Abre un plano</h2>
-    <p>El archivo se queda en este dispositivo. No se envía a ningún sitio.</p>
-    <button id="abrir2" class="principal">Abrir archivo</button>
+  <section id="vacio" hidden>
+    <h2>Empieza un plano</h2>
+    <p>Los proyectos se guardan en este dispositivo. No se envían a ningún sitio.</p>
+    <button id="abrir2" class="principal">Importar archivo</button>
+    <button id="nuevo2">Plano en blanco</button>
     <button id="ejemplo">Ver un ejemplo</button>
   </section>
+  <aside id="proyectos" class="panel lateral" hidden></aside>
+  <aside id="capas" class="panel lateral" hidden></aside>
   <nav id="zoom" aria-label="Zoom">
     <button id="mas" aria-label="Acercar">+</button>
     <button id="menos" aria-label="Alejar">−</button>
     <button id="ajustar" aria-label="Ver el plano entero">Todo</button>
   </nav>
-  <aside id="capas" class="panel" hidden></aside>
-  <aside id="info" class="panel" hidden></aside>
-  <aside id="ficha" class="panel" hidden aria-live="polite"></aside>
+  <aside id="ficha" class="panel" hidden></aside>
+  <p id="nota" role="status" hidden></p>
 </main>
+<footer id="barra" hidden role="toolbar" aria-label="Herramientas de edición"></footer>
+<dialog id="dialogo"><p></p><form method="dialog"></form></dialog>
+<script src="geometria.js"></script>
+<script src="datos.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

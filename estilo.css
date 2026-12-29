@@ -24,7 +24,7 @@ main{position:relative;flex:1;min-height:0}
 .campo{display:flex;gap:10px;align-items:center;justify-content:space-between;min-height:44px;margin:4px 0}
 .campo input:not([type=checkbox]),.campo select{font:inherit;min-height:44px;width:120px;padding:0 8px;border:1px solid #9fb0b8;border-radius:8px;background:#fff;color:inherit}
 .campo input[type=checkbox]{width:22px;height:22px;flex:none}
-.campo select{width:150px}.ancho input:not([type=checkbox]){width:180px}
+.campo select{width:170px}.ancho input:not([type=checkbox]){width:180px}
 .campo.casilla{justify-content:flex-start}
 .fila{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.fila button{flex:1 1 auto}
 .peligro{color:#a02a14;border-color:#d9a79d}
@@ -38,6 +38,7 @@ dt{color:var(--suave)}dd{margin:0;text-align:right;font-variant-numeric:tabular-
 #barra{display:flex;gap:6px;padding:8px;padding-bottom:max(8px,env(safe-area-inset-bottom));background:#dfe7ea;overflow-x:auto}
 #barra button{flex:none}#barra button[aria-pressed=true],header button[aria-pressed=true]{background:#e39a1d;border-color:#a86e0c;color:#1c1400;font-weight:600}
 #barra .sep{flex:none;width:1px;background:#a9b8bf;margin:0 4px}
+#menu{position:absolute;left:8px;right:8px;bottom:8px;max-width:560px;display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;padding:12px;background:var(--hoja);border:1px solid var(--linea);border-radius:10px;box-shadow:0 4px 18px #0003;z-index:5}
 button:disabled{opacity:.45;cursor:default}
 dialog{border:0;border-radius:12px;padding:20px;max-width:min(420px,calc(100% - 32px));box-shadow:0 8px 40px #0005;color:inherit}
 dialog::backdrop{background:#0007}dialog p{margin:0 0 16px;white-space:pre-line}dialog form{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
@@ -53,3 +54,6 @@ text{font-family:system-ui,sans-serif;text-anchor:middle;dominant-baseline:centr
 .t-cota{fill:var(--cota);stroke:var(--papel);stroke-width:.6em;font-weight:600}.t-hueco{fill:var(--cota)}.t-muro{fill:#8a3c12}.t-medida{fill:var(--suave)}.t-nombre{font-weight:600}
 .armario{fill:#e6ddd0;stroke:#7a6a4f;stroke-width:.03}.elegido{fill:#e39a1d!important}.carga-si{fill:#a02a14}.carga-no{fill:#7d9a7a}
 .guia{stroke:#e39a1d;stroke-width:2;vector-effect:non-scaling-stroke;fill:none}.asa{fill:#fff;stroke:#c27c08;stroke-width:3;vector-effect:non-scaling-stroke}.t-guia{font-weight:700;fill:#8a5600}
+.medianera{fill:#8a3c12}.interior{fill:#3d4d57}.cartonyeso{fill:#8795a0}.trasdosado{fill:#a9b4bb}.mampara{fill:#4fa3bf}.murete{fill:#b3bdb0}
+.gruesa{stroke-width:.06}.fina{stroke-width:.015}.umbral{stroke:var(--cota);stroke-width:.012}.cajon{stroke-width:.012;stroke:#fff}.flecha{stroke:var(--cota);stroke-width:.015}
+.asa-giro{fill:#fff4dc}.t-asa{stroke:none;font-weight:700;fill:#8a5600}.union{fill:#2e9d5b;stroke:#fff;stroke-width:2;vector-effect:non-scaling-stroke}

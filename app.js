@@ -10,8 +10,15 @@ const GROSOR = { fachada: .3, medianera: .2, separacion: .2, interior: .15, tabi
 const ORDEN = ['mampara', 'barandilla', 'murete', 'trasdosado', 'cartonyeso', 'tabique', 'interior', 'separacion', 'medianera', 'fachada'];
 const ALTO = { murete: 1.1, barandilla: 1 }; // altura provisional de lo que no llega al techo
 const LIGEROS = ['barandilla', 'mampara', 'murete', 'trasdosado', 'cartonyeso'];
-const APERTURA = { '': 'Sin indicar', abatible: 'Abatible', corredera: 'Corredera', empotrada: 'Corredera empotrada', fija: 'Fija' };
-const MATERIAL = { '': 'Sin indicar', madera: 'Madera', aluminio: 'Aluminio y cristal', pvc: 'PVC y cristal', blindada: 'Blindada' };
+const APERTURA = { '': 'Sin indicar', abatible: 'Abatible', corredera: 'Corredera', empotrada: 'Corredera empotrada', fija: 'Fija', vaiven: 'Vaivén', plegable: 'Plegable', acordeon: 'De acordeón', pivotante: 'Pivotante', oscilobatiente: 'Oscilobatiente', basculante: 'Basculante (abre por arriba)', proyectante: 'Proyectante (abre por abajo)', guillotina: 'De guillotina' };
+const MATERIAL = { '': 'Sin indicar', madera: 'Madera', maderacristal: 'Madera y cristal', aluminio: 'Aluminio y cristal', pvc: 'PVC y cristal', blindada: 'Blindada' };
+// Modelos para colocar: nombre, características y ancho de partida (provisional, se cambia en la ficha).
+const MODELOS = {
+  puerta: [['Abatible', { apertura: 'abatible' }, .825], ['Doble', { apertura: 'abatible', hojas: 2 }, 1.45], ['Doble desigual', { apertura: 'abatible', hojas: 2, desigual: true }, 1.2], ['Corredera', { apertura: 'corredera' }, .825], ['Corredera doble', { apertura: 'corredera', hojas: 2 }, 1.45],
+    ['Empotrada', { apertura: 'empotrada' }, .825], ['Empotrada doble', { apertura: 'empotrada', hojas: 2 }, 1.45], ['Plegable', { apertura: 'plegable', hojas: 2 }, .825], ['Plegable doble', { apertura: 'plegable', hojas: 4 }, 1.6], ['Acordeón', { apertura: 'acordeon' }, .825], ['Vaivén', { apertura: 'vaiven' }, .825], ['Vaivén doble', { apertura: 'vaiven', hojas: 2 }, 1.45],
+    ['Pivotante', { apertura: 'pivotante' }, 1], ['Entrada blindada', { apertura: 'abatible', material: 'blindada' }, .9], ['Acristalada doble', { apertura: 'abatible', hojas: 2, material: 'maderacristal' }, 1.45], ['Terraza abatible', { apertura: 'abatible', hojas: 2, material: 'aluminio' }, 1.4], ['Terraza corredera', { apertura: 'corredera', hojas: 2, material: 'aluminio' }, 1.8]],
+  ventana: [['Abatible', { apertura: 'abatible', hojas: 1 }, .7], ['Abatible doble', { apertura: 'abatible', hojas: 2 }, 1.2], ['Oscilobatiente', { apertura: 'oscilobatiente', hojas: 1 }, .7], ['Oscilobatiente doble', { apertura: 'oscilobatiente', hojas: 2 }, 1.2], ['Corredera', { apertura: 'corredera', hojas: 2 }, 1.5], ['Corredera 3 hojas', { apertura: 'corredera', hojas: 3 }, 2.1],
+    ['Plegable', { apertura: 'plegable', hojas: 3 }, 1.8], ['Basculante', { apertura: 'basculante', hojas: 1 }, .6], ['Proyectante', { apertura: 'proyectante', hojas: 1 }, .6], ['Guillotina', { apertura: 'guillotina', hojas: 1 }, .8], ['Fija', { apertura: 'fija', hojas: 1 }, 1]] };
 const NUEVO = { puerta: .825, ventana: 1.2, paso: .8, pilar: [.3, .3], conducto: [.4, .3], chimenea: [.9, .55], armario: [1.2, .6] };
 const CAPAS = [['cotas', 'Cotas del plano original', true], ['nombres', 'Estancias y superficies', true], ['huecos', 'Medidas de puertas y ventanas', true],
   ['muros', 'Longitud de muros', false], ['carga', 'Colorear muros por función', false], ['armarios', 'Armarios', true], ['chimenea', 'Chimenea', true], ['pilares', 'Pilares y conductos', true]];
@@ -20,7 +27,7 @@ const ANADIR = [['muro', 'Muro'], ['puerta', 'Puerta'], ['ventana', 'Ventana'], 
 const AYUDA = { elegir: 'Toca un elemento para elegirlo y arrástralo para moverlo.', muro: 'Arrastra de un punto a otro. Vale cualquier ángulo y se pega a los muros cercanos.', puerta: 'Toca el muro donde va la puerta.', ventana: 'Toca el muro donde va la ventana.', paso: 'Toca el muro donde va el paso.', estancia: 'Toca dentro de la estancia para ponerle nombre.' };
 const ARQUITECTO = 'Un arquitecto debe confirmarlo antes de cualquier obra.';
 
-let proyecto = null, plan = null, vista = null, elegido = null, modo = false, unido = null, menu = false, varios = false, grupo = new Set(), util = 'elegir', estirar = true, anchoPrevio = 0;
+let proyecto = null, plan = null, vista = null, elegido = null, modo = false, unido = null, menu = false, modelo = null, varios = false, grupo = new Set(), util = 'elegir', estirar = true, anchoPrevio = 0;
 let tope = ''; // por qué no se puede seguir arrastrando
 let atras = [], adelante = [], suelos = null, guia = null, avisados = new Set();
 
@@ -42,7 +49,27 @@ function html(tipo, texto, padre, clase) {
 }
 function boton(texto, padre, accion, clase) { const b = html('button', texto, padre, clase); b.type = 'button'; b.onclick = accion; return b; }
 let relojNota;
-function nota(t) { $('nota').textContent = t; $('nota').hidden = false; clearTimeout(relojNota); relojNota = setTimeout(() => { $('nota').hidden = true; }, 4500); }
+function nota(t) { $('nota').textContent = t; $('nota').hidden = false; colocarNota(); clearTimeout(relojNota); relojNota = setTimeout(() => { $('nota').hidden = true; }, 4500); }
+/* El aviso se pone arriba o abajo, donde menos tape: evita el dedo o el cursor y el elemento elegido. */
+let cursor = null; // última posición del dedo o del cursor sobre el plano, en píxeles
+function colocarNota() {
+  const N = $('nota'); if (N.hidden || !plan) return;
+  const M = svg.getBoundingClientRect(), a = N.offsetHeight, l = N.offsetWidth, x0 = (M.width - l) / 2, f = $('ficha'), F = f.hidden || document.body.classList.contains('moviendo') ? null : f.getBoundingClientRect(), hoja = F && F.width > M.width * .8, k = escala();
+  const abajo = M.height - 14 - a - (hoja ? M.bottom - F.top : 0), sitios = [['abajo', abajo], ['arriba', 14]], o = modo && buscar(elegido);
+  const choca = (y, [p, q, r, s]) => Math.max(0, Math.min(x0 + l, r) - Math.max(x0, p)) * Math.max(0, Math.min(y + a, s) - Math.max(y, q));
+  const caja = o && (o.clase === 'bloque' ? rectBloque(o.e) : o.clase === 'hueco' ? barrido(o.e) : o.clase === 'muro' ? [o.e.a, o.e.b] : [o.e.centro]).map(p => [(p[0] - vista.x) * k, (p[1] - vista.y) * k]);
+  const coste = y => (cursor ? choca(y, [cursor[0] - 70, cursor[1] - 70, cursor[0] + 70, cursor[1] + 70]) * 4 : 0) + (caja ? choca(y, [Math.min(...caja.map(p => p[0])) - 25, Math.min(...caja.map(p => p[1])) - 25, Math.max(...caja.map(p => p[0])) + 25, Math.max(...caja.map(p => p[1])) + 25]) : 0);
+  const v = sitios.map(([n, y]) => ({ n, y, c: coste(y) - (N.dataset.sitio === n ? 1 : 0) })).sort((p, q) => p.c - q.c)[0]; N.dataset.sitio = v.n; N.style.top = Math.max(8, v.y) + 'px';
+}
+// Si la ficha tapa lo que se acaba de tocar o colocar, el plano se corre lo justo para verlo.
+function asomar(p) {
+  const f = $('ficha'); if (f.hidden || !p) return;
+  const M = svg.getBoundingClientRect(), F = f.getBoundingClientRect(), k = escala(), x = M.left + (p[0] - vista.x) * k, y = M.top + (p[1] - vista.y) * k, r = 45;
+  if (x < F.left - r || x > F.right + r || y < F.top - r || y > F.bottom + r) return;
+  if (F.width > M.width * .8) vista.y += (y - (F.top - r)) / k; else vista.x -= (F.right + r - x) / k;
+  dibujar(); colocarNota();
+}
+const centroDe = (id, p) => { const o = buscar(id); return !o ? null : o.clase === 'bloque' ? ejesBloque(o.e).c : o.clase === 'hueco' ? (q => [(q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2])(polHueco(o.e, plan.muros.find(w => w.id === o.e.muro))) : p; };
 // Pregunta con botones; devuelve el valor elegido o null si se cierra.
 function preguntar(texto, opciones, campo) {
   const d = $('dialogo'), f = d.querySelector('form'); d.querySelector('p').textContent = texto; f.replaceChildren();
@@ -288,20 +315,30 @@ function dibujar() {
   }
 }
 const medidaReal = (r, x, c) => { const v = x === 'x' ? c.x1 - c.x0 : c.y1 - c.y0; return (Math.abs((r.real?.[x] ?? -9) - v) < .006 ? '' : '≈ ') + coma(v); };
-const acristalada = h => ['aluminio', 'pvc'].includes(h.material);
+const acristalada = h => Geo.CRISTAL.includes(h.material);
 function trazos(g) {
   return { linea: (a, b, cl) => el('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], class: cl }, g),
     arco: (gira, cierra, abre, R, cl) => { const s = (cierra[0] - gira[0]) * (abre[1] - gira[1]) - (cierra[1] - gira[1]) * (abre[0] - gira[0]) > 0 ? 1 : 0; el('path', { d: `M${cierra} A${R} ${R} 0 0 ${s} ${abre}`, class: cl }, g); } };
 }
+function carriles(A, N, c, pinta) { for (let i = 0, l = A / N; i < N; i++) { const y = c + (i % 2 ? .03 : -.03); pinta(Math.max(0, i * l - .04), Math.min(A, (i + 1) * l + .04), y); } }
+function plegadas(h, pinta, A) { // hojas medio plegadas: en zigzag desde un lado, o desde los dos si son cuatro
+  const l = A / h.hojas, paso = l * .5, alto = l * Math.sqrt(.75), lados = h.hojas === 4 ? [[0, 1, 2], [A, -1, 2]] : [h.bisagra === 'a' ? [0, 1, h.hojas] : [A, -1, h.hojas]];
+  for (const [x, s, n] of lados) for (let i = 0; i < n; i++) pinta([x + s * paso * i, i % 2 ? alto : 0], [x + s * paso * (i + 1), i % 2 ? 0 : alto]);
+}
 function pintarPuerta(h, p, d, n, lo, hi, g) {
   const { linea, arco } = trazos(g), A = h.ancho, o = h.lado > 0 ? hi : lo, cl = 'trazo' + (acristalada(h) ? ' vidrio' : '') + (h.material === 'blindada' ? ' gruesa' : ''), pt = (x, y) => mas(mas(p, d, x), n, y);
   if (acristalada(h) && h.apertura !== 'fija') for (const y of [lo, hi]) linea(pt(0, y), pt(A, y), 'trazo umbral');
-  const hojas = h.hojas === 2 ? [[0, A / 2, 'a'], [A / 2, A, 'b']] : [[0, A, h.bisagra]];
+  const flecha = (a, b, z) => { linea(pt(a, z), pt(b, z), 'trazo flecha'); const s = Math.sign(b - a); for (const q of [-.04, .04]) linea(pt(b, z), pt(b - s * .06, z + q), 'trazo flecha'); };
+  if (acristalada(h) && h.apertura === 'corredera' && h.hojas > 1) { carriles(A, h.hojas, (lo + hi) / 2, (a, b, y) => linea(pt(a, y), pt(b, y), cl)); return flecha(A * .1, A * .1 + Math.min(.4, A * .3), o + h.lado * .08); }
+  if (h.apertura === 'plegable') return plegadas(h, (a, b) => linea(pt(a[0], o + h.lado * a[1]), pt(b[0], o + h.lado * b[1]), cl), A);
+  if (h.apertura === 'acordeon') { const N = 8, s = h.bisagra === 'a' ? 1 : -1, x0 = h.bisagra === 'a' ? 0 : A, c = (lo + hi) / 2; for (let i = 0; i < N; i++) linea(pt(x0 + s * A * .6 * i / N, c + (i % 2 ? .05 : -.05)), pt(x0 + s * A * .6 * (i + 1) / N, c + (i % 2 ? -.05 : .05)), cl); return linea(pt(x0 + s * A * .6, c), pt(x0 + s * A, c), 'trazo umbral'); }
+  if (h.apertura === 'pivotante') { const c = (lo + hi) / 2, e = A * .15, x = h.bisagra === 'a' ? e : A - e, f = h.bisagra === 'a' ? A : 0, t = h.bisagra === 'a' ? 0 : A; linea(pt(x, c - h.lado * e), pt(x, c + h.lado * (A - e)), cl); arco(pt(x, c), pt(f, c), pt(x, c + h.lado * (A - e)), A - e, 'trazo arco'); arco(pt(x, c), pt(t, c), pt(x, c - h.lado * e), e, 'trazo arco'); return el('circle', { cx: pt(x, c)[0], cy: pt(x, c)[1], r: .03, class: 'eje' }, g); }
+  const corte = h.desigual ? (h.bisagra === 'a' ? A * 2 / 3 : A / 3) : A / 2, hojas = h.hojas === 2 ? [[0, corte, 'a'], [corte, A, 'b']] : [[0, A, h.bisagra]];
   for (const [x0, x1, lado] of hojas) {
     const L = x1 - x0, ini = lado === 'a' ? x0 : x1, fin = lado === 'a' ? x1 : x0, s = lado === 'a' ? -1 : 1;
     if (h.apertura === 'abatible') { linea(pt(ini, o), pt(ini, o + h.lado * L), cl); arco(pt(ini, o), pt(fin, o), pt(ini, o + h.lado * L), L, 'trazo arco'); }
+    else if (h.apertura === 'vaiven') { const c = (lo + hi) / 2; linea(pt(ini, c - L), pt(ini, c + L), 'trazo arco discontinua'); linea(pt(ini, c), pt(ini, c + h.lado * L), cl); for (const z of [-1, 1]) arco(pt(ini, c), pt(fin, c), pt(ini, c + z * L), L, 'trazo arco'); }
     else if (h.apertura === 'fija') { linea(pt(x0, (lo + hi) / 2), pt(x1, (lo + hi) / 2), cl); for (const y of [lo, hi]) linea(pt(x0, y), pt(x1, y), 'trazo umbral'); }
-    else if (acristalada(h) && h.apertura === 'corredera' && h.hojas === 2) { const y = (lo + hi) / 2 + (lado === 'a' ? -.025 : .025); linea(pt(lado === 'a' ? x0 : x0 - .06, y), pt(lado === 'a' ? x1 + .06 : x1, y), cl); }
     else { // la hoja se dibuja a medio abrir; empotrada, el cajón va dentro del muro
       const y = h.apertura === 'empotrada' ? (lo + hi) / 2 : o + h.lado * .04, m = s * L / 2;
       if (h.apertura === 'empotrada') { const f = ini + s * L, z = Math.max(.01, (hi - lo) / 2 - .02); el('polygon', { points: pts([pt(ini, y - z), pt(f, y - z), pt(f, y + z), pt(ini, y + z)]), class: 'cajon' }, g); }
@@ -313,10 +350,15 @@ function pintarPuerta(h, p, d, n, lo, hi, g) {
 function pintarVentana(h, p, d, n, lo, hi, g) {
   const { linea, arco } = trazos(g), A = h.ancho, c = (lo + hi) / 2, pt = (x, y) => mas(mas(p, d, x), n, y), N = h.apertura === 'fija' ? 1 : h.hojas, L = A / N;
   for (const y of [lo, hi]) linea(pt(0, y), pt(A, y), 'trazo vidrio fina');
-  if (h.apertura === 'corredera') { for (let i = 0; i < Math.max(2, N); i++) { const l = A / Math.max(2, N), y = c + (i % 2 ? .03 : -.03); linea(pt(Math.max(0, i * l - .04), y), pt(Math.min(A, (i + 1) * l + .04), y), 'trazo vidrio'); } return; }
+  if (h.apertura === 'corredera') return carriles(A, N, c, (a, b, y) => linea(pt(a, y), pt(b, y), 'trazo vidrio'));
   linea(pt(0, c), pt(A, c), 'trazo vidrio');
   if (h.apertura === 'fija') { for (const x of [0, A]) linea(pt(x, c - .06), pt(x, c + .06), 'trazo vidrio'); linea(pt(A / 2 - .05, c - .05), pt(A / 2 + .05, c + .05), 'trazo vidrio fina'); linea(pt(A / 2 - .05, c + .05), pt(A / 2 + .05, c - .05), 'trazo vidrio fina'); }
-  if (h.apertura === 'abatible') for (let i = 0; i < N; i++) { const a = N === 1 ? h.bisagra === 'a' : i % 2 === 0, o = h.lado > 0 ? hi : lo, x = (a ? i : i + 1) * L, z = (a ? i + 1 : i) * L; linea(pt(x, o), pt(x, o + h.lado * L), 'trazo vidrio'); arco(pt(x, o), pt(z, o), pt(x, o + h.lado * L), L, 'trazo arco'); }
+  const o = h.lado > 0 ? hi : lo;
+  if (h.apertura === 'plegable') plegadas(h, (a, b) => linea(pt(a[0], o + h.lado * a[1]), pt(b[0], o + h.lado * b[1]), 'trazo vidrio'), A);
+  if (h.apertura === 'guillotina') for (const y of [-.03, .03]) linea(pt(.03, c + y), pt(A - .03, c + y), 'trazo vidrio');
+  // Hoja que se inclina: rectángulo discontinuo hacia el lado por el que asoma.
+  if (['basculante', 'proyectante', 'oscilobatiente'].includes(h.apertura)) { const f = h.apertura === 'oscilobatiente' ? .12 : .2, s = h.apertura === 'proyectante' ? -h.lado : h.lado, z = s > 0 ? hi : lo; for (let i = 0; i < N; i++) { const a = i * L + .03, b = (i + 1) * L - .03; linea(pt(a, z), pt(a, z + s * f), 'trazo arco discontinua'); linea(pt(b, z), pt(b, z + s * f), 'trazo arco discontinua'); linea(pt(a, z + s * f), pt(b, z + s * f), h.apertura === 'oscilobatiente' ? 'trazo arco discontinua' : 'trazo vidrio fina'); } }
+  if (['abatible', 'oscilobatiente'].includes(h.apertura)) for (let i = 0; i < N; i++) { const a = N === 1 ? h.bisagra === 'a' : i % 2 === 0, x = (a ? i : i + 1) * L, z = (a ? i + 1 : i) * L; linea(pt(x, o), pt(x, o + h.lado * L), 'trazo vidrio'); arco(pt(x, o), pt(z, o), pt(x, o + h.lado * L), L, 'trazo arco'); }
 }
 // Puntos para estirar, inclinar o girar el elemento elegido. Van separados de él para que el dedo no los confunda.
 function asas(o) {
@@ -357,7 +399,8 @@ const distElemento = (o, p) => o.clase === 'muro' ? distPol(p, cuerpo(o.e, plan.
   : o.clase === 'bloque' ? distPol(p, rectBloque(o.e)) : Math.max(0, Math.abs(p[0] - o.e.centro[0]) - 30 / escala(), Math.abs(p[1] - o.e.centro[1]) - 14 / escala());
 // Zona que barre la hoja: también sirve para elegir la puerta o la ventana.
 function barrido(h) {
-  const w = plan.muros.find(x => x.id === h.muro), { d, n, lo, hi } = eje(w), p = mas(w.a, d, h.pos), q = mas(p, d, h.ancho), s = h.lado || 1, o = s > 0 ? hi : lo, f = h.apertura === 'abatible' ? h.ancho / (h.hojas === 2 ? 2 : 1) : .12;
+  const w = plan.muros.find(x => x.id === h.muro), { d, n, lo, hi } = eje(w), p = mas(w.a, d, h.pos), q = mas(p, d, h.ancho), s = h.lado || 1, o = s > 0 ? hi : lo, A = h.ancho, f = ({ abatible: A / h.hojas * (h.desigual ? 4 / 3 : 1), oscilobatiente: A / h.hojas, vaiven: A / h.hojas, pivotante: A * .85, plegable: A / h.hojas * .87 })[h.apertura] || .12;
+  if (h.apertura === 'vaiven') return [mas(p, n, -f), mas(q, n, -f), mas(q, n, f), mas(p, n, f)];
   return [mas(p, n, o), mas(q, n, o), mas(q, n, o + s * f), mas(p, n, o + s * f)];
 }
 // El dedo es más ancho que un tabique: se elige lo más cercano dentro de 18 píxeles, y puertas y ventanas tienen prioridad sobre su muro.
@@ -365,7 +408,7 @@ function tocar(p) {
   const muros = murosVisibles(), ids = new Set(muros.map(w => w.id)), k = escala(); let mejor = null, min = 18 / k;
   const probar = (e, d) => { if (d < min) { min = d; mejor = e.id; } };
   plan.bloques.filter(bloqueVisible).forEach(b => probar(b, distElemento({ clase: 'bloque', e: b }, p) + (b.tipo === 'resalte' ? 9 : b.tipo === 'armario' ? 5 : 0) / k));
-  plan.huecos.filter(h => ids.has(h.muro)).forEach(h => { const d = distElemento({ clase: 'hueco', e: h }, p); probar(h, d * .6); if (h.tipo === 'puerta' || h.apertura === 'abatible') probar(h, distPol(p, barrido(h)) + 7 / k); });
+  plan.huecos.filter(h => ids.has(h.muro)).forEach(h => { const d = distElemento({ clase: 'hueco', e: h }, p); probar(h, d * .6); if (h.tipo === 'puerta' || ['abatible', 'oscilobatiente', 'plegable'].includes(h.apertura)) probar(h, distPol(p, barrido(h)) + 7 / k); });
   muros.forEach(w => probar(w, distElemento({ clase: 'muro', e: w }, p) + 6 / k));
   if (capas.nombres) plan.estancias.forEach(r => probar(r, distElemento({ clase: 'estancia', e: r }, p) + 6 / k));
   return mejor;
@@ -394,13 +437,14 @@ svg.addEventListener('pointerdown', e => {
   dedos.set(e.pointerId, s); try { svg.setPointerCapture(e.pointerId); } catch { /* puntero ya soltado */ }
 });
 svg.addEventListener('pointermove', e => {
+  cursor = local(e); colocarNota();
   const antes = dedos.get(e.pointerId); if (!antes || !plan) return;
   const s = local(e), k = escala(), otro = [...dedos].find(([id]) => id !== e.pointerId)?.[1];
   movido += Math.hypot(s[0] - antes[0], s[1] - antes[1]); dedos.set(e.pointerId, s);
   if (gesto.tipo === 'vista') {
     const g = otro ? .5 : 1; vista.x -= (s[0] - antes[0]) * g / k; vista.y -= (s[1] - antes[1]) * g / k;
     if (otro) { acercar(Math.hypot(s[0] - otro[0], s[1] - otro[1]) / Math.max(1, Math.hypot(antes[0] - otro[0], antes[1] - otro[1])), (s[0] + otro[0]) / 2, (s[1] + otro[1]) / 2); movido += 10; }
-  } else if (movido > 6) { if (gesto.nuevo && elegido !== gesto.o.e.id) { elegido = gesto.o.e.id; $('ficha').hidden = true; } arrastrar(metros(s)); }
+  } else if (movido > 6) { document.body.classList.add('moviendo'); if (gesto.nuevo && elegido !== gesto.o.e.id) { elegido = gesto.o.e.id; $('ficha').hidden = true; } arrastrar(metros(s)); }
   if (movido > 6) pedir();
 });
 function arrastrar(p) {
@@ -435,7 +479,8 @@ function moverMuro(base, w, delta, frente) {
 }
 function soltar(e) {
   if (!dedos.delete(e.pointerId) || dedos.size || !plan) return;
-  const g = gesto; gesto = null; unido = null;
+  const g = gesto, fin = metros(local(e)), movia = document.body.classList.contains('moviendo'); gesto = null; unido = null; document.body.classList.remove('moviendo');
+  if (movia) setTimeout(() => { if (elegido && !gesto) asomar(centroDe(elegido, fin)); colocarNota(); });
   if (g.tipo === 'trazar') {
     const { a, b } = guia; guia = null;
     if (e.type === 'pointerup' && dist(a, b) >= .1) { const p = Geo.copia(plan), id = Geo.nuevoId(p.muros, 'M'); p.muros.push({ id, a, b, tipo: 'tabique', grosor: GROSOR.tabique, crece: 0, carga: 'sin confirmar' }); elegido = id; util = 'elegir'; aplicar(p); }
@@ -449,7 +494,7 @@ function soltar(e) {
     if (cambia) { const antes = plan; aplicar(hecho); g.tipo === 'grupo' ? avisarGrupo() : avisarMovimiento(g.o); if (g.tope) nota(g.tope); else avisarCorridas(antes); } else { refrescar(); if (g.tope) nota(g.tope); }
     return;
   }
-  if (e.type === 'pointerup' && movido <= 6) toque(metros(local(e)), e.shiftKey);
+  if (e.type === 'pointerup' && movido <= 6) { const p = metros(local(e)); toque(p, e.shiftKey); if (elegido) asomar(centroDe(elegido, p)); }
 }
 svg.addEventListener('pointerup', soltar); svg.addEventListener('pointercancel', soltar);
 svg.addEventListener('wheel', e => { e.preventDefault(); acercar(Math.exp(-e.deltaY * .0015), ...local(e)); }, { passive: false });
@@ -463,10 +508,10 @@ function toque(p, mayus) {
   if (['puerta', 'ventana', 'paso'].includes(util)) {
     let w = null, min = 20 / escala(); for (const v of n.muros) { const d = distPol(p, cuerpo(v, n.muros)); if (d < min) { min = d; w = v; } }
     if (!w) return nota(AYUDA[util]);
-    const s = punto([p[0] - w.a[0], p[1] - w.a[1]], eje(w).d), [a, b] = Geo.tramo(n, w, s), ancho = Math.min(NUEVO[util], b - a);
+    const s = punto([p[0] - w.a[0], p[1] - w.a[1]], eje(w).d), [a, b] = Geo.tramo(n, w, s), quiere = modelo?.[2] || NUEVO[util], ancho = Math.min(quiere, b - a);
     if (ancho < (util === 'ventana' ? .3 : .6)) return nota('Ahí no cabe: hay un pilar, otro hueco o el muro es demasiado corto.');
-    const h = { id: Geo.nuevoId(n.huecos, 'H'), tipo: util, nombre: '', muro: w.id, pos: mm(Math.max(a, Math.min(b - ancho, s - ancho / 2))), ancho: mm(ancho), alto: util === 'puerta' ? 2.03 : null, antepecho: null };
-    n.huecos.push(Geo.completarHueco(h)); elegido = h.id;
+    const h = { id: Geo.nuevoId(n.huecos, 'H'), tipo: util, nombre: '', muro: w.id, pos: mm(Math.max(a, Math.min(b - ancho, s - ancho / 2))), ancho: mm(ancho), alto: util === 'puerta' ? 2.03 : null, antepecho: null, ...(util === 'paso' ? {} : modelo?.[1]) };
+    n.huecos.push(Geo.completarHueco(h)); elegido = h.id; if (ancho < quiere - .001) setTimeout(() => nota('Se ha ajustado a ' + cm(ancho) + ' cm, que es lo que cabe ahí.'), 90);
     if (!LIGEROS.includes(w.tipo) && w.carga !== 'no de carga') nota('Abrir un hueco en un muro puede afectar a la estructura. ' + ARQUITECTO);
   } else if (util === 'estancia') {
     const id = 'R' + (1 + Math.max(0, ...n.estancias.map(r => +r.id.slice(1)))); n.estancias.push({ id, nombre: 'Estancia', centro: p.map(mm) }); elegido = id;
@@ -552,9 +597,11 @@ function editarHueco(f, h) {
   if (h.tipo !== 'frente') {
     selector(f, 'Elemento', ['puerta', 'ventana', 'paso'].map(t => [t, TIPOS[t]]), h.tipo, v => cambiar(x => { const cristal = acristalada(x) ? x.material : ''; x.tipo = v; x.material = cristal || undefined; x.apertura = v === 'ventana' && x.apertura === 'abatible' ? '' : x.apertura; if (v === 'puerta') { x.antepecho = null; x.alto ??= 2.03; } Geo.completarHueco(x); }));
     if (h.tipo !== 'paso') {
-      selector(f, 'Apertura', Geo.APERTURAS[h.tipo].map(a => [a, APERTURA[a]]), h.apertura, v => { if (cambiar(x => { x.apertura = v; if (x.tipo === 'ventana' && v === 'corredera') x.hojas = Math.max(2, x.hojas); }) && v === 'empotrada') cabeCajon(h.id); });
-      selector(f, 'Material', Geo.MATERIALES[h.tipo].map(a => [a, MATERIAL[a]]), h.material, v => cambiar(x => { x.material = v; }));
-      if (h.apertura !== 'fija' && h.apertura !== '') selector(f, 'Hojas', (h.tipo === 'puerta' ? [1, 2] : h.apertura === 'corredera' ? [2, 3, 4] : [1, 2, 3, 4]).map(n => [n, String(n)]), h.hojas, v => cambiar(x => { x.hojas = +v; }));
+      const doble = ['abatible', 'vaiven', 'corredera', 'empotrada'], valor = h.tipo === 'puerta' && doble.includes(h.apertura) && h.hojas > 1 ? h.apertura + (h.desigual ? '-d' : '-2') : h.apertura;
+      const op = h.tipo === 'ventana' ? Geo.APERTURAS.ventana.map(a => [a, APERTURA[a]]) : [['abatible', 'Abatible'], ['abatible-2', 'Abatible doble'], ['abatible-d', 'Doble desigual'], ['corredera', 'Corredera'], ['corredera-2', 'Corredera de varias hojas'], ['empotrada', 'Corredera empotrada'], ['empotrada-2', 'Empotrada doble'], ['plegable', 'Plegable'], ['acordeon', 'De acordeón'], ['vaiven', 'Vaivén'], ['vaiven-2', 'Vaivén doble'], ['pivotante', 'Pivotante'], ['fija', 'Fija']];
+      selector(f, 'Apertura', op, valor, v => { const [a, z] = v.split('-'); if (cambiar(x => { const antes = x.hojas; x.apertura = a; if (x.tipo === 'puerta') x.hojas = z ? 2 : a === 'plegable' ? 2 : 1; else if (a === 'corredera') x.hojas = Math.max(2, antes); x.desigual = z === 'd'; Geo.completarHueco(x); }) && a === 'empotrada') cabeCajon(h.id); });
+      selector(f, 'Material', Geo.MATERIALES[h.tipo].map(a => [a, MATERIAL[a]]), h.material, v => cambiar(x => { x.material = v; Geo.completarHueco(x); }));
+      const N = Geo.hojasDe(h).filter(n => h.tipo === 'ventana' || h.apertura === 'plegable' || n > 1); if (h.apertura !== '' && N.length > 1 && (h.tipo === 'ventana' || h.hojas > 1)) selector(f, 'Hojas', N.map(n => [n, String(n)]), h.hojas, v => cambiar(x => { x.hojas = +v; }));
     }
   }
   campo(f, 'Ancho', cm(h.ancho), v => cambiar((x, p) => { const [a, b] = Geo.tramo(p, w, x.pos + x.ancho / 2, x.id), n = v / 100; if (n < .2 || n > b - a + .001) return false; x.pos = mm(Math.max(a, Math.min(b - n, x.pos + (x.ancho - n) / 2))); x.ancho = mm(n); x.aprox = false; }), 'cm');
@@ -566,8 +613,13 @@ function editarHueco(f, h) {
   const ini = nombreExt(w, 'a') === 'Izquierdo' || nombreExt(w, 'a') === 'Superior', d = ini ? h.pos : L - h.pos - h.ancho;
   campo(f, horizontal(w) ? 'Desde el extremo izquierdo' : 'Desde el extremo superior', cm(d), v => cambiar((x, p) => { const pos = ini ? v / 100 : L - v / 100 - x.ancho, [a, b] = Geo.tramo(p, w, pos + x.ancho / 2, x.id); if (pos < a - .001 || pos + x.ancho > b + .001) return false; x.pos = mm(pos); }), 'cm');
   if (h.apertura === 'empotrada') fichaCajon(f, h, w);
-  const abre = ['abatible', 'corredera', 'empotrada'].includes(h.apertura) && !(h.tipo === 'ventana' && h.apertura === 'corredera');
-  if (abre) { const g = html('div', '', f, 'fila'), b = h.apertura === 'abatible'; if (h.hojas === 1) boton(b ? 'Cambiar bisagra' : 'Abrir al otro lado', g, () => { if (cambiar(x => { x.bisagra = x.bisagra === 'a' ? 'b' : 'a'; }) && h.apertura === 'empotrada') cabeCajon(h.id); }); if (h.apertura !== 'empotrada') boton(b ? 'Cambiar sentido' : 'Cambiar de cara', g, () => cambiar(x => { x.lado = -x.lado; })); }
+  const corre = ['corredera', 'empotrada'].includes(h.apertura), abre = h.apertura && !['fija', 'guillotina', undefined].includes(h.apertura) && !(h.apertura === 'corredera' && (h.tipo === 'ventana' || h.hojas > 1 && acristalada(h)));
+  if (abre) {
+    const g = html('div', '', f, 'fila'), unLado = h.hojas === 1 && !['basculante', 'proyectante'].includes(h.apertura) || h.apertura === 'plegable' && h.hojas < 4;
+    if (unLado || h.desigual) boton(corre ? 'Abrir al otro lado' : h.desigual ? 'Hoja grande al otro lado' : ['plegable', 'acordeon'].includes(h.apertura) ? 'Recoger al otro lado' : 'Cambiar bisagra', g, () => { if (cambiar(x => { x.bisagra = x.bisagra === 'a' ? 'b' : 'a'; }) && h.apertura === 'empotrada') cabeCajon(h.id); });
+    if (!['empotrada', 'acordeon', 'vaiven'].includes(h.apertura)) boton(corre ? 'Cambiar de cara' : 'Cambiar sentido', g, () => cambiar(x => { x.lado = -x.lado; }));
+    if (!g.childElementCount) g.remove();
+  }
   if (h.tipo !== 'frente') campo(f, 'Nombre', h.nombre, v => cambiar(x => { x.nombre = v; }));
 }
 const CAJON = { sitio: 'a ese lado no hay muro libre suficiente para esconder la hoja.', fino: 'el muro es demasiado fino. Una puerta empotrada pide una pared acabada de al menos 9 cm.', carga: 'está marcado como muro de carga. No se puede vaciar para esconder la hoja sin un proyecto técnico.',
@@ -627,13 +679,25 @@ function pintarBarra() {
   const d = boton('↶', B, deshacer), r = boton('↷', B, rehacer); d.setAttribute('aria-label', 'Deshacer'); d.title = 'Deshacer'; r.setAttribute('aria-label', 'Rehacer'); r.title = 'Rehacer'; d.disabled = !atras.length; r.disabled = !adelante.length; html('span', '', B, 'sep');
   const e = boton('Elegir', B, () => { util = 'elegir'; menu = varios = false; grupo.clear(); refrescar(); nota(AYUDA.elegir); }); e.setAttribute('aria-pressed', String(util === 'elegir' && !menu && !varios)); e.dataset.util = 'elegir';
   const z = boton('Varios', B, () => { util = 'elegir'; menu = false; varios = !varios; grupo.clear(); if (varios && elegido) alternarEnGrupo(elegido); elegido = null; refrescar(); nota(varios ? 'Toca los elementos que quieras mover juntos y arrastra uno de ellos.' : AYUDA.elegir); }); z.id = 'varios'; z.setAttribute('aria-pressed', String(varios && !menu));
-  const t = boton(util === 'elegir' ? '+ Añadir' : '+ ' + ANADIR.find(x => x[0] === util)[1], B, () => { menu = !menu; cerrarPaneles(); if (menu) { elegido = null; varios = false; grupo.clear(); } refrescar(); }); t.id = 'anadir'; t.setAttribute('aria-pressed', String(util !== 'elegir')); t.setAttribute('aria-expanded', String(menu));
+  const t = boton(util === 'elegir' ? '+ Añadir' : '+ ' + ANADIR.find(x => x[0] === util)[1], B, () => { menu = !menu; cerrarPaneles(); if (menu) { $('nota').hidden = true; elegido = null; varios = false; grupo.clear(); } refrescar(); }); t.id = 'anadir'; t.setAttribute('aria-pressed', String(util !== 'elegir')); t.setAttribute('aria-expanded', String(menu));
   const n = Geo.conflictos(plan).length, v = $('revisar'); v.hidden = !n; v.textContent = '! ' + n; v.title = 'Avisos por revisar'; v.setAttribute('aria-label', n + (n === 1 ? ' aviso' : ' avisos') + ' por revisar'); v.onclick = revisar;
   B.scrollLeft = x; pintarMenu();
 }
+function dibujoModelo(tipo, [, c, ancho], b) { // el mismo símbolo que se verá en el plano
+  const h = Geo.completarHueco({ tipo, ancho, ...c }), A = ancho, s = el('svg', { viewBox: `${A / 2 - 1.15} -.75 2.3 1.5`, 'aria-hidden': 'true' }, b), g = el('g', { transform: `translate(0 ${['abatible', 'pivotante', 'plegable', 'oscilobatiente'].includes(h.apertura) ? -.4 : 0})` }, s);
+  for (const [x, w] of [[A / 2 - 1.2, 1.2 - A / 2], [A, 1.2 - A / 2]]) if (w > 0) el('rect', { x, y: -.05, width: w, height: .1, class: 'tabique' }, g);
+  (tipo === 'puerta' ? pintarPuerta : pintarVentana)(h, [0, 0], [1, 0], [0, 1], -.05, .05, g);
+}
 function pintarMenu() {
   const M = $('menu'); M.hidden = !(modo && menu); M.replaceChildren(); if (M.hidden) return;
-  for (const [k, t] of ANADIR) boton(t, M, () => { util = k; menu = false; elegido = null; refrescar(); nota(AYUDA[k] || 'Toca el punto donde quieres colocarlo. Cerca de un muro, se pega a él.'); }).dataset.util = k;
+  M.classList.toggle('modelos', !!MODELOS[menu]);
+  const usar = (k, x) => { util = k; modelo = x; menu = false; elegido = null; refrescar(); nota(AYUDA[k] || 'Toca el punto donde quieres colocarlo. Cerca de un muro, se pega a él.'); };
+  if (MODELOS[menu]) {
+    boton('‹ Volver', M, () => { menu = true; pintarMenu(); }).className = 'volver';
+    for (const x of MODELOS[menu]) { const b = boton('', M, () => usar(menu, x)); b.dataset.modelo = x[0]; dibujoModelo(menu, x, b); html('span', x[0], b); }
+    M.scrollTop = 0; return;
+  }
+  for (const [k, t] of ANADIR) boton(t + (MODELOS[k] ? ' ›' : ''), M, () => { if (MODELOS[k]) { menu = k; pintarMenu(); } else usar(k, null); }).dataset.util = k;
 }
 function editar(si) { modo = si; util = 'elegir'; menu = varios = false; grupo.clear(); guia = unido = null; $('editar').setAttribute('aria-pressed', String(si)); $('editar').textContent = si ? 'Terminar' : 'Editar'; $('barra').hidden = !si; cerrarPaneles(); if (plan) { refrescar(); if (si) nota(AYUDA.elegir); } }
 $('editar').onclick = () => plan ? editar(!modo) : nota('Primero abre o crea un plano.');

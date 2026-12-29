@@ -111,3 +111,8 @@ test('muros que se cruzan: se avisa y se pueden cortar', () => {
   const q = G.cortarCruces(p, 'T1'); assert.equal(q.muros.length, p.muros.length + 2); assert.equal(G.conflictos(q).length, 0);
   p.muros.find(w => w.id === 'T2').b = [2, 1.02]; assert.equal(G.conflictos(p).length, 0); // unión en T: correcta
 });
+test('modelos de puertas y ventanas: hojas posibles', () => {
+  const c = h => G.completarHueco({ ancho: 1, ...h });
+  assert.equal(c({ tipo: 'puerta', apertura: 'plegable', hojas: 1 }).hojas, 2); assert.equal(c({ tipo: 'puerta', apertura: 'corredera', material: 'aluminio', hojas: 3 }).hojas, 3); assert.equal(c({ tipo: 'puerta', apertura: 'corredera', material: 'madera', hojas: 3 }).hojas, 2);
+  assert.equal(c({ tipo: 'puerta', apertura: 'abatible', hojas: 2, desigual: true }).desigual, true); assert.equal(c({ tipo: 'puerta', apertura: 'vaiven', hojas: 2, desigual: true }).desigual, undefined); assert.equal(c({ tipo: 'ventana', apertura: 'fija', hojas: 3 }).hojas, 1);
+});

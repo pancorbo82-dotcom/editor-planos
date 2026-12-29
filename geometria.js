@@ -495,14 +495,21 @@ const Geo = (() => {
 
   /* ---------- lectura segura de archivos ---------- */
   const TIPOS_MURO = ['fachada', 'medianera', 'separacion', 'interior', 'tabique', 'cartonyeso', 'trasdosado', 'mampara', 'murete', 'barandilla'], TIPOS_HUECO = ['puerta', 'ventana', 'paso', 'frente'], TIPOS_BLOQUE = ['pilar', 'conducto', 'chimenea', 'resalte', 'armario'];
-  const APERTURAS = { puerta: ['abatible', 'corredera', 'empotrada', 'fija'], ventana: ['', 'abatible', 'corredera', 'fija'] };
-  const MATERIALES = { puerta: ['madera', 'aluminio', 'pvc', 'blindada'], ventana: ['', 'aluminio', 'pvc', 'madera'] };
+  const APERTURAS = { puerta: ['abatible', 'corredera', 'empotrada', 'fija', 'vaiven', 'plegable', 'acordeon', 'pivotante'], ventana: ['', 'abatible', 'corredera', 'fija', 'oscilobatiente', 'basculante', 'proyectante', 'guillotina', 'plegable'] };
+  const MATERIALES = { puerta: ['madera', 'maderacristal', 'aluminio', 'pvc', 'blindada'], ventana: ['', 'aluminio', 'pvc', 'madera'] };
   // Al cambiar de tipo, conserva lo que siga teniendo sentido y completa lo demás.
+  const CRISTAL = ['aluminio', 'pvc', 'maderacristal'];
+  function hojasDe(h) { // números de hojas posibles según la forma de abrir
+    if (h.apertura === 'plegable') return [2, 3, 4];
+    if (h.tipo === 'puerta') return h.apertura === 'corredera' && CRISTAL.includes(h.material) ? [1, 2, 3, 4] : ['abatible', 'vaiven', 'corredera', 'empotrada'].includes(h.apertura) ? [1, 2] : [1];
+    return h.apertura === 'corredera' ? [2, 3, 4] : ['fija', 'guillotina'].includes(h.apertura) ? [1] : ['', 'abatible'].includes(h.apertura) ? [1, 2, 3, 4] : [1, 2, 3];
+  }
   function completarHueco(h) {
     const A = APERTURAS[h.tipo], M = MATERIALES[h.tipo];
     if (!A) { delete h.apertura; delete h.material; delete h.hojas; return h; }
     if (!A.includes(h.apertura)) h.apertura = A[0]; if (!M.includes(h.material)) h.material = M[0];
-    h.hojas = Math.max(1, Math.min(h.tipo === 'puerta' ? 2 : 4, Math.round(h.hojas) || (h.tipo === 'ventana' ? 2 : 1)));
+    const H = hojasDe(h), n = Math.round(h.hojas) || (h.tipo === 'ventana' ? 2 : 1); h.hojas = H.reduce((a, b) => Math.abs(b - n) < Math.abs(a - n) ? b : a);
+    if (!(h.desigual === true && h.tipo === 'puerta' && h.apertura === 'abatible' && h.hojas === 2)) delete h.desigual;
     h.bisagra = h.bisagra === 'b' ? 'b' : 'a'; h.lado = h.lado < 0 ? -1 : 1; return h;
   }
   const CARGAS = ['sin confirmar', 'de carga', 'no de carga'];
@@ -526,6 +533,6 @@ const Geo = (() => {
     return separarFrentes(p);
   }
   return { mas, punto, dist, mm, copia, eje, cuerpo, libre, angulo, cercano, distSeg, distPol, dentro, ejesBloque, rectBloque, polHueco, calcular, recinto, suelo, nuevoId, huecosDe, cabe,
-    motivo, delante, cruces, conflictos, cortarCruces, armarios, separarFrentes, cajon, moverMuro, moverGrupo, cortes, separar, vecino, unir, fijarArmario, alargar, llevarExtremo, girarMuro, iman, alinear, pegar, estirarBloque, tramo, armarioUnido, soltarArmario, borrarMuros, completarHueco, validar, CARGAS, APERTURAS, MATERIALES };
+    motivo, delante, cruces, conflictos, cortarCruces, armarios, separarFrentes, cajon, moverMuro, moverGrupo, cortes, separar, vecino, unir, fijarArmario, alargar, llevarExtremo, girarMuro, iman, alinear, pegar, estirarBloque, tramo, armarioUnido, soltarArmario, borrarMuros, completarHueco, hojasDe, CRISTAL, validar, CARGAS, APERTURAS, MATERIALES };
 })();
 if (typeof module !== 'undefined') module.exports = Geo;

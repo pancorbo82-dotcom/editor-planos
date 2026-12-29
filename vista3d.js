@@ -4,42 +4,61 @@
 const Vista3D = (() => {
   const T = () => window.Tres;
   // Color de cada material, en valores lineales; el del suelo es la media de su textura.
-  const COLOR = { suelo: [.33, .216, .125], terraza: [.42, .36, .3], techo: [.86, .85, .83], pared: [.8, .775, .73], exterior: [.62, .56, .49], corte: [.07, .085, .1], armario: [.78, .76, .72], puerta: [.76, .74, .7], pvc: [.82, .82, .81], aluminio: [.09, .095, .1], metal: [.45, .43, .4] };
+  const COLOR = { suelo: [.33, .216, .125], terraza: [.42, .36, .3], techo: [.86, .85, .83], pared: [.82, .81, .785], exterior: [.62, .56, .49], corte: [.07, .085, .1], armario: [.78, .76, .72], puerta: [.76, .74, .7], pvc: [.82, .82, .81], aluminio: [.09, .095, .1], metal: [.45, .43, .4] };
   const MADERA = 1.7, OJOS = 1.6; // metros que mide la textura y altura de la vista
   const CIELO = `vec3 cielo(vec3 d){ return d.y>0. ? mix(vec3(.95,.98,1.),vec3(.34,.55,.95),pow(d.y,.55)) : mix(vec3(.62,.62,.6),vec3(.2,.19,.17),min(1.,-d.y*3.)); }`;
   let v = null; // vista abierta
 
   /* ---------- atlas ---------- */
-  function atlas(caras, N) { // coloca cada cara en la imagen, tan grande como quepa
-    const area = caras.reduce((t, c) => t + c.w * c.h * (c.reg === 1 || c.mat === 'corte' ? .1 : 1), 0);
-    const orden = caras.map((_, i) => i);
-    for (let d = Math.min(120, Math.sqrt(N * N * .92 / area)); ; d *= .95) {
-      const r = caras.map(c => { const k = d * (c.reg === 1 || c.mat === 'corte' ? .3 : 1); return { a: Math.min(N, Math.max(2, Math.round(c.w * k))), b: Math.min(N, Math.max(2, Math.round(c.h * k))) }; });
-      for (const q of r) if (q.b > q.a) { [q.a, q.b] = [q.b, q.a]; q.giro = true; } // tumbadas ocupan menos
-      orden.sort((i, j) => r[j].b - r[i].b || r[j].a - r[i].a);
-      let x = 0, y = 0, fila = 0, cabe = true;
-      for (const i of orden) { const q = r[i]; if (x + q.a > N) { x = 0; y += fila; fila = 0; } if (y + q.b > N) { cabe = false; break; } q.x = x; q.y = y; x += q.a; fila = Math.max(fila, q.b); }
-      if (cabe) return { r, d };
+  // Junta en una misma lámina los trozos de una pared: así la luz es continua y no se notan las uniones.
+  function laminas(caras) {
+    const planos = new Map(), l = [];
+    caras.forEach((c, i) => {
+      const e = c.U.some(v => Math.abs(v) > .9999) ? c.n.findIndex(v => Math.abs(v) > .9999) : -1, baja = c.reg === 1 || c.mat === 'corte';
+      if (e < 0) { l.push({ caras: [i], P: c.o, A: c.U, B: c.V, w: c.w, h: c.h, baja }); return; }
+      const A = [0, 0, 0], B = [0, 0, 0]; A[e === 0 ? 2 : 0] = 1; B[e === 1 ? 2 : 1] = 1; const p = (v, k) => v[0] * k[0] + v[1] * k[1] + v[2] * k[2];
+      const a0 = p(c.o, A), b0 = p(c.o, B), da = p(c.U, A) * c.w + p(c.V, A) * c.h, db = p(c.U, B) * c.w + p(c.V, B) * c.h, k = [e, c.n[e] > 0, Math.round(c.o[e] * 1000), c.mat, c.reg].join();
+      if (!planos.has(k)) planos.set(k, { A, B, e, z: c.o[e], baja, piezas: [] }); planos.get(k).piezas.push({ i, a0: Math.min(a0, a0 + da), a1: Math.max(a0, a0 + da), b0: Math.min(b0, b0 + db), b1: Math.max(b0, b0 + db) });
+    });
+    for (const g of planos.values()) {
+      const quedan = new Set(g.piezas);
+      while (quedan.size) {
+        const [x] = quedan, grupo = [x]; quedan.delete(x); for (let n = 0; n < grupo.length; n++) for (const q of quedan) { const u = grupo[n]; if (q.a0 < u.a1 + .003 && q.a1 > u.a0 - .003 && q.b0 < u.b1 + .003 && q.b1 > u.b0 - .003) { grupo.push(q); quedan.delete(q); } }
+        const mide = l => { const a = Math.min(...l.map(q => q.a0)), b = Math.min(...l.map(q => q.b0)); return { a, b, w: Math.max(...l.map(q => q.a1)) - a, h: Math.max(...l.map(q => q.b1)) - b }; }, m = mide(grupo), lleno = grupo.reduce((t, q) => t + (q.a1 - q.a0) * (q.b1 - q.b0), 0);
+        for (const t of lleno > m.w * m.h * .35 ? [grupo] : grupo.map(q => [q])) { const k = mide(t); l.push({ caras: t.map(q => q.i), P: [0, 1, 2].map(e => g.A[e] * k.a + g.B[e] * k.b + (e === g.e ? g.z : 0)), A: g.A, B: g.B, w: k.w, h: k.h, baja: g.baja }); }
+      }
     }
+    return l;
+  }
+  function atlas(l, N) { // coloca cada lámina en la imagen, tan grande como quepa, con un punto de margen alrededor
+    const area = l.reduce((t, c) => t + c.w * c.h * (c.baja ? .1 : 1), 0), orden = [...l];
+    for (let d = Math.min(120, Math.sqrt(N * N / area)); d > .5; d *= .96) {
+      for (const q of l) { const k = d * (q.baja ? .3 : 1); q.a = Math.max(2, Math.round(q.w * k) + 1); q.b = Math.max(2, Math.round(q.h * k) + 1); q.giro = q.b > q.a; if (q.giro) [q.a, q.b] = [q.b, q.a]; }
+      orden.sort((p, q) => q.b - p.b || q.a - p.a); let x = 0, y = 0, fila = 0, cabe = true;
+      for (const q of orden) { if (x + q.a + 2 > N) { x = 0; y += fila; fila = 0; } if (y + q.b + 2 > N || q.a + 2 > N) { cabe = false; break; } q.x = x + 1; q.y = y + 1; x += q.a + 2; fila = Math.max(fila, q.b + 2); }
+      if (cabe) return d;
+    }
+    throw new Error('El plano tiene demasiadas piezas para este dispositivo.');
   }
   function mallar(vol, N) {
-    const { caras } = vol, { r, d } = atlas(caras, N), n = caras.length, pos = new Float32Array(n * 12), nor = new Float32Array(n * 12), col = new Float32Array(n * 16), uv = new Float32Array(n * 8), uv1 = new Float32Array(n * 8), puntos = new Float32Array(N * N * 4).fill(0), partes = { suelo: [], techo: [], resto: [] }, zonas = new Map();
+    const { caras } = vol, grupos = laminas(caras), d = atlas(grupos, N), n = caras.length, pos = new Float32Array(n * 12), nor = new Float32Array(n * 12), col = new Float32Array(n * 16), uv = new Float32Array(n * 8), uv1 = new Float32Array(n * 8), puntos = new Float32Array(N * N * 4), exacto = new Uint8Array(N * N), partes = { suelo: [], techo: [], resto: [] }, zonas = new Map(), ESQ = [[0, 0], [1, 0], [1, 1], [0, 1]];
     for (let i = 3; i < puntos.length; i += 4) puntos[i] = 100;
-    caras.forEach((c, i) => {
-      const q = r[i], esq = [[0, 0], [1, 0], [1, 1], [0, 1]], k = COLOR[c.mat] || COLOR.pared;
-      esq.forEach(([a, b], j) => {
-        const p = [0, 1, 2].map(e => c.o[e] + c.U[e] * (a * c.w + (a - .5) * .001) + c.V[e] * (b * c.h + (b - .5) * .001)), t = i * 4 + j; // medio milímetro de solape: sin él se ven puntos de luz en las juntas
-         pos.set(p, t * 3); nor.set(c.n, t * 3); col.set([...k, c.reg], t * 4);
-        uv.set([p[0] / MADERA, p[2] / MADERA], t * 2); const [s, u] = q.giro ? [b, a] : [a, b]; uv1.set([(q.x + .5 + s * (q.a - 1)) / N, (q.y + .5 + u * (q.b - 1)) / N], t * 2);
+    for (const q of grupos) for (const i of q.caras) {
+      const c = caras[i], k = COLOR[c.mat] || COLOR.pared, en = p => { const v = [0, 1, 2].map(e => p[e] - q.P[e]), s = (v[0] * q.A[0] + v[1] * q.A[1] + v[2] * q.A[2]) / q.w, u = (v[0] * q.B[0] + v[1] * q.B[1] + v[2] * q.B[2]) / q.h; return q.giro ? [u * (q.a - 1), s * (q.b - 1)] : [s * (q.a - 1), u * (q.b - 1)]; }; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+      ESQ.forEach(([a, b], j) => { // medio milímetro de solape: sin él se ven puntos de luz en las juntas
+        const p = [0, 1, 2].map(e => c.o[e] + c.U[e] * (a * c.w + (a - .5) * .001) + c.V[e] * (b * c.h + (b - .5) * .001)), t = i * 4 + j, [x, y] = en([0, 1, 2].map(e => c.o[e] + c.U[e] * a * c.w + c.V[e] * b * c.h));
+        x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+        pos.set(p, t * 3); nor.set(c.n, t * 3); col.set([...k, c.reg], t * 4); uv.set([p[0] / MADERA, p[2] / MADERA], t * 2); uv1.set([(q.x + .5 + x) / N, (q.y + .5 + y) / N], t * 2);
       });
       const g = c.mat === 'suelo' ? partes.suelo : c.mat === 'techo' ? partes.techo : partes.resto, t = i * 4; g.push(t, t + 1, t + 2, t, t + 2, t + 3);
-      const w = c.n[1] > .5 ? 10 : c.n[1] < -.5 ? 11 : Math.atan2(c.n[2], c.n[0]), m = Math.min(.002, c.w * .2, c.h * .2);
-      for (let b = 0; b < q.b; b++) for (let a = 0; a < q.a; a++) {
-        const [s, u] = q.giro ? [b / (q.b - 1), a / (q.a - 1)] : [a / (q.a - 1), b / (q.b - 1)], e = m + s * (c.w - 2 * m), f = m + u * (c.h - 2 * m), z = ((q.y + b) * N + q.x + a) * 4;
-        for (let j = 0; j < 3; j++) puntos[z + j] = c.o[j] + c.U[j] * e + c.V[j] * f; puntos[z + 3] = w;
-        if (c.reg > 1 && (c.mat === 'suelo' || c.mat === 'pared') && Math.random() < .02) { if (!zonas.has(c.reg)) zonas.set(c.reg, []); zonas.get(c.reg).push([q.x + a, q.y + b]); }
+      const w = c.n[1] > .5 ? 10 : c.n[1] < -.5 ? 11 : Math.atan2(c.n[2], c.n[0]), m = Math.min(.002, c.w * .2, c.h * .2), O = en(c.o), eu = en([0, 1, 2].map(e => c.o[e] + c.U[e] * c.w)), ev = en([0, 1, 2].map(e => c.o[e] + c.V[e] * c.h)), tumbada = Math.abs(eu[0] - O[0]) > Math.abs(eu[1] - O[1]), dx = x1 - x0 || 1, dy = y1 - y0 || 1, e = 1e-4;
+      for (let y = Math.max(-1, Math.floor(y0 + e) - 1); y <= Math.min(q.b, Math.ceil(y1 - e) + 1); y++) for (let x = Math.max(-1, Math.floor(x0 + e) - 1); x <= Math.min(q.a, Math.ceil(x1 - e) + 1); x++) {
+        const z = (q.y + y) * N + q.x + x, bien = x >= x0 - e && x <= x1 + e && y >= y0 - e && y <= y1 + e; if (exacto[z] || !bien && puntos[z * 4 + 3] < 50) continue; if (bien) exacto[z] = 1;
+        let fx = Math.max(0, Math.min(1, (x - x0) / dx)), fy = Math.max(0, Math.min(1, (y - y0) / dy)); if ((tumbada ? eu : ev)[0] < O[0]) fx = 1 - fx; if ((tumbada ? ev : eu)[1] < O[1]) fy = 1 - fy;
+        const s = m + (tumbada ? fx : fy) * (c.w - 2 * m), u = m + (tumbada ? fy : fx) * (c.h - 2 * m); for (let j = 0; j < 3; j++) puntos[z * 4 + j] = c.o[j] + c.U[j] * s + c.V[j] * u; puntos[z * 4 + 3] = w;
+        if (bien && c.reg > 1 && (c.mat === 'suelo' || c.mat === 'pared') && (Math.random() < .05 || !zonas.has(c.reg))) { if (!zonas.has(c.reg)) zonas.set(c.reg, []); zonas.get(c.reg).push([q.x + x, q.y + y]); }
       }
-    });
+    }
     return { pos, nor, col, uv, uv1, puntos, partes, zonas, densidad: d };
   }
 
@@ -99,14 +118,14 @@ void main(){ ivec2 xy=ivec2(gl_FragCoord.xy), lim=textureSize(luz,0); vec4 a=tex
     const zonas = [...malla.zonas], M = 64, sitios = new Float32Array(M * Math.max(1, zonas.length) * 4); zonas.forEach(([, l], j) => { for (let i = 0; i < M; i++) { const p = l[Math.floor(Math.random() * l.length)]; sitios.set([p[0], p[1], 1, 0], (j * M + i) * 4); } });
     const ts = new DataTexture(sitios, M, Math.max(1, zonas.length), RGBAFormat, FloatType); ts.needsUpdate = true;
     v.luz = { geo: g, U, colores, puntos, a: lienzo(FloatType, NearestFilter), b: lienzo(FloatType, NearestFilter), c: lienzo(HalfFloatType, LinearFilter), d: lienzo(HalfFloatType, LinearFilter), zonas, M, ts, medida: new WebGLRenderTarget(M, Math.max(1, zonas.length), { type: FloatType, format: RGBAFormat, minFilter: NearestFilter, magFilter: NearestFilter, depthBuffer: false }), vueltas: 0,
-      calc: pantalla(FRAG_LUZ(), { bvh: { value: U }, colores: { value: colores }, puntos: { value: puntos }, antes: { value: null }, vuelta: { value: 0 }, nLamparas: { value: 0 }, lamparas: { value: Array.from({ length: 24 }, () => new (T().Vector4)()) }, tono: { value: new Vector3(1, .82, .62) }, sol: { value: new Vector3() }, luzSol: { value: new Vector3() } }),
+      calc: pantalla(FRAG_LUZ(), { bvh: { value: U }, colores: { value: colores }, puntos: { value: puntos }, antes: { value: null }, vuelta: { value: 0 }, nLamparas: { value: 0 }, lamparas: { value: Array.from({ length: 24 }, () => new (T().Vector4)()) }, tono: { value: new Vector3(1, .87, .72) }, sol: { value: new Vector3() }, luzSol: { value: new Vector3() } }),
       limpia: pantalla(FRAG_LIMPIA, { luz: { value: null }, puntos: { value: puntos }, paso: { value: 1 }, margen: { value: 1 }, tamano: { value: 1 / malla.densidad / .3 } }), mide: pantalla(FRAG_MIDE, { luz: { value: null }, sitios: { value: ts } }) };
   }
   const dirSol = () => { const a = v.ajustes.sol * Math.PI / 180, h = v.ajustes.altura * Math.PI / 180; return new (T().Vector3)(Math.sin(a) * Math.cos(h), Math.sin(h), -Math.cos(a) * Math.cos(h)); };
 
   function mostrarLuz() { // limpia el grano, mide cada estancia y aplica el resultado
     const L = v.luz, n = L.vueltas; L.c.texture.channel = L.d.texture.channel = 1; let de = L.a.texture; const pasos = [1, 2, 4, 8]; let ida = L.c, vuelta = L.d;
-    pasos.forEach((p, i) => { L.limpia.uniforms.luz.value = de; L.limpia.uniforms.paso.value = p; L.limpia.uniforms.margen.value = Math.max(.04, Math.min(2, 9 / Math.sqrt(n))) / (1 + i * .6); pasar(L.limpia, ida); de = ida.texture; [ida, vuelta] = [vuelta, ida]; });
+    pasos.forEach((p, i) => { L.limpia.uniforms.luz.value = de; L.limpia.uniforms.paso.value = p; L.limpia.uniforms.margen.value = Math.max(.04, Math.min(2, 5 / Math.sqrt(n))) / (1 + i * .6); pasar(L.limpia, ida); de = ida.texture; [ida, vuelta] = [vuelta, ida]; });
     L.mide.uniforms.luz.value = de; pasar(L.mide, L.medida); const h = L.zonas.length; const z = new Float32Array(L.M * Math.max(1, h) * 4); v.renderer.readRenderTargetPixels(L.medida, 0, 0, L.M, Math.max(1, h), z);
     v.medias = new Map(L.zonas.map(([k], j) => { let t = 0; for (let i = 0; i < L.M; i++) { const q = (j * L.M + i) * 4; t += Math.log(1e-4 + z[q] * .3 + z[q + 1] * .59 + z[q + 2] * .11); } return [k, Math.exp(t / L.M)]; }));
     for (const m of v.materiales) { m.lightMap = de; m.lightMapIntensity = Math.PI; if (!m.userData.conLuz) { m.userData.conLuz = true; m.needsUpdate = true; } }
@@ -114,8 +133,8 @@ void main(){ ivec2 xy=ivec2(gl_FragCoord.xy), lim=textureSize(luz,0); vec4 a=tex
   }
   function exponer() { // como el ojo o una cámara, se adapta a la estancia
     const { renderer: r, escena } = v; let e = 1;
-    if (v.calculada) { const l = [...v.medias.values()].sort((a, b) => a - b), m = v.dentro ? v.medias.get(v.dentro) ?? l[l.length >> 1] : l[Math.floor(l.length * .6)]; e = Math.max(.4, Math.min(60, (v.dentro ? .8 : .6) / (m || .2))); }
-    r.toneMappingExposure = e; escena.background = v.dentro ? v.cieloCubo.texture : v.liso; escena.backgroundIntensity = !v.dentro ? 1 / e : v.calculada ? Math.min(1, 5 / e) : 1; for (const l of v.focos) l.material.color.setRGB(1, .86, .66).multiplyScalar(v.ajustes.lamparas ? 3 / e : .5 / e); pinta();
+    if (v.calculada) { const l = [...v.medias.values()].sort((a, b) => a - b), m = v.dentro ? v.medias.get(v.dentro) ?? l[l.length >> 1] : l[Math.floor(l.length * .6)]; e = Math.max(.4, Math.min(40, (v.dentro ? 1.6 : 1) * Math.pow(m || .2, -.77))); }
+    r.toneMappingExposure = e; escena.background = v.dentro ? v.cieloCubo.texture : v.liso; escena.backgroundIntensity = !v.dentro ? 1 / e : v.calculada ? Math.min(1, 5 / e) : 1; for (const l of v.focos) l.material.color.setRGB(1, .86, .66).multiplyScalar(v.ajustes.lamparas ? 14 / e : .5 / e); pinta();
   }
   function reflejos() { // lo que reflejan suelo, cristales y metal, visto desde la estancia
     const { CubeCamera, WebGLCubeRenderTarget, HalfFloatType, PMREMGenerator, LinearMipmapLinearFilter } = T(), { escena, renderer: r, vol, camara } = v; if (!v.calculada) return;
@@ -151,6 +170,8 @@ void main(){ ivec2 xy=ivec2(gl_FragCoord.xy), lim=textureSize(luz,0); vec4 a=tex
   function abrir(caja, plan) {
     cerrar(); const X = T(), { WebGLRenderer, Scene, PerspectiveCamera, OrthographicCamera, Mesh, PlaneGeometry, BufferGeometry, BufferAttribute, MeshStandardMaterial, MeshBasicMaterial, HemisphereLight, DirectionalLight, TextureLoader } = X;
     const lona = document.createElement('canvas'); lona.setAttribute('aria-label', 'Vivienda en 3D'); lona.tabIndex = 0; caja.prepend(lona);
+    // Un poco más de contraste y color que el revelado neutro de la biblioteca.
+    const rev = 'color = AgXOutsetMatrix * color;', C = X.ShaderChunk; if (!C.tonemapping_pars_fragment.includes('viveza')) C.tonemapping_pars_fragment = C.tonemapping_pars_fragment.replace(rev, 'color = pow( max( color, 0. ), vec3( 1.18 ) ); float viveza = dot( color, vec3( .2126, .7152, .0722 ) ); color = viveza + 1.22 * ( color - viveza ); ' + rev);
     let r; try { r = new WebGLRenderer({ canvas: lona, antialias: true, preserveDrawingBuffer: true }); } catch { lona.remove(); throw new Error('Este dispositivo no puede mostrar gráficos en 3D.'); }
     const gl = r.getContext(), puede = !!gl.getExtension('EXT_color_buffer_float'); gl.getExtension('OES_texture_float_linear');
     const movil = matchMedia('(pointer:coarse)').matches || (navigator.deviceMemory || 8) < 4, N = Vista3D.atlas || Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), movil ? 1024 : 2048);

@@ -117,18 +117,42 @@ const Geo = (() => {
   /* ---------- cambios: devuelven un plano nuevo, o null si el cambio no cabe ---------- */
   const nuevoId = (lista, letra) => letra + (1 + Math.max(0, ...lista.map(e => +(/\d+$/.exec(e.id) || [0])[0])));
   const huecosDe = (p, id) => p.huecos.filter(h => h.muro === id);
+  let porque = null; // hueco (o muro) que impide el último cambio rechazado
+  const motivo = () => { const r = porque; porque = null; return r; };
   function cabe(p, w) {
-    const L = dist(w.a, w.b);
-    return L >= .05 && huecosDe(p, w.id).every(h => h.pos > -.002 && h.pos + h.ancho < L + .002);
+    const L = dist(w.a, w.b), h = huecosDe(p, w.id).find(h => h.pos <= -.002 || h.pos + h.ancho >= L + .002);
+    if (h || L < .05) porque = h || w;
+    return L >= .05 && !h;
   }
-  // Mueve un extremo por la dirección del muro; los huecos no cambian de sitio.
-  function moverExtremo(p, w, ext, delta) {
-    const d = eje(w).d;
-    w[ext] = [mm(w[ext][0] + delta[0]), mm(w[ext][1] + delta[1])];
-    if (dist(w.a, w.b) < .05 || punto(d, [w.b[0] - w.a[0], w.b[1] - w.a[1]]) <= 0) return false;
-    if (ext === 'a') for (const h of huecosDe(p, w.id)) h.pos = mm(h.pos - punto(delta, d));
-    w.aprox = true;
+  const FIJOS = ['fachada', 'medianera', 'separacion']; // sus puertas y ventanas no se corren solas
+  // Si el muro se acorta, las puertas interiores se corren lo justo para seguir cabiendo.
+  function acomodar(p, w) {
+    if (cabe(p, w)) return true;
+    const hs = huecosDe(p, w.id).sort((a, b) => a.pos - b.pos), L = dist(w.a, w.b);
+    if (FIJOS.includes(w.tipo) || hs.some(h => h.tipo === 'ventana')) return false;
+    const falta = L - hs.reduce((t, h) => t + h.ancho, 0); if (falta < 0) return false;
+    const m = Math.min(.06, falta / 2); let x = m;
+    for (const h of hs) { h.pos = Math.max(x, h.pos); x = h.pos + h.ancho; }
+    x = L - m; for (const h of [...hs].reverse()) { h.pos = mm(Math.min(h.pos, x - h.ancho)); x = h.pos; }
     return cabe(p, w);
+  }
+  /* Mueve un extremo por la dirección del muro; los huecos no cambian de sitio mientras quepan.
+     Devuelve false si no cabe y 'nulo' si el muro se queda sin longitud. Un muro sin huecos puede darse la vuelta. */
+  function moverExtremo(p, w, ext, delta) {
+    const d = eje(w).d, L0 = dist(w.a, w.b), hs = huecosDe(p, w.id);
+    w[ext] = [mm(w[ext][0] + delta[0]), mm(w[ext][1] + delta[1])]; w.aprox = true;
+    const L = punto(d, [w.b[0] - w.a[0], w.b[1] - w.a[1]]);
+    if (L < .05) {
+      if (hs.length) { porque = hs[0]; return false; }
+      if (L > -.05) return 'nulo';
+      w.crece = w.crece ? -w.crece : 0; return true;
+    }
+    if (hs.length === 1 && hs[0].tipo === 'frente') { // el frente ocupa siempre todo el ancho del armario
+      const a = hs[0].ancho + L - L0; if (a < .3) { porque = hs[0]; return false; }
+      hs[0].ancho = mm(a); return true;
+    }
+    if (ext === 'a') for (const h of hs) h.pos = mm(h.pos - punto(delta, d));
+    return acomodar(p, w);
   }
   const cruce = (p, d, w) => { // corte de la recta p+d con la línea del muro w
     const e = eje(w), z = punto(d, e.n); return Math.abs(z) < .25 ? null : mas(p, d, punto([w.a[0] - p[0], w.a[1] - p[1]], e.n) / z);
@@ -143,7 +167,7 @@ const Geo = (() => {
   function moverGrupo(plan, ids, delta, estirar) {
     const p = copia(plan), S = p.muros.filter(w => ids.has(w.id)), antes = copia(S), viejos = plan.muros;
     if (Math.hypot(...delta) < .0005) return p;
-    const enlaces = [], resaltes = new Set();
+    porque = null; const enlaces = [], resaltes = new Set();
     if (estirar) {
       for (const w of antes) {
         const c = cuerpo(w, viejos); for (const b of p.bloques) if (b.tipo === 'resalte' && !ids.has(b.id) && distPol(ejesBloque(b).c, c) <= Math.max(b.ancho, b.fondo) / 2 + .01) resaltes.add(b);
@@ -158,7 +182,9 @@ const Geo = (() => {
             if (paralelo) { if (toca && Math.min(dist(v0[ext], w.a), dist(v0[ext], w.b)) <= TOL && Math.abs(punto(delta, e.n)) > .0005) enlaces.push({ P: [...v0[ext]], w }); continue; }
             if (hecho || !toca && distPol(v0[ext], cuerpo(w, viejos)) > .02) continue;
             const k = punto(delta, e.n) / punto(dv, e.n); hecho = true;
-            if (Math.abs(k) > .0005 && !moverExtremo(p, v, ext, [dv[0] * k, dv[1] * k])) { if (!v.cierre || huecosDe(p, v.id).length) return null; p.muros = p.muros.filter(m => m !== v); break; }
+            if (Math.abs(k) <= .0005 || FIJOS.includes(v.tipo) && !FIJOS.includes(w.tipo)) continue; // un tabique se desliza sobre la fachada, no la arrastra
+            const ok = moverExtremo(p, v, ext, [dv[0] * k, dv[1] * k]); if (!ok) return null;
+            if (ok === 'nulo') { p.muros = p.muros.filter(m => m !== v); break; }
           }
           if (!p.muros.includes(v)) break;
         }
@@ -171,17 +197,21 @@ const Geo = (() => {
       const corre = punto([na[0] - a1[0], na[1] - a1[1]], e.d); for (const h of huecosDe(p, w.id)) h.pos = mm(h.pos - corre);
       w.a = na.map(mm); w.b = nb.map(mm); w.mal = punto([nb[0] - na[0], nb[1] - na[1]], e.d) <= 0;
     });
-    if (S.some(w => w.mal || !cabe(p, w))) return null;
+    for (const w of S) { if (w.mal) { porque = huecosDe(p, w.id)[0] || w; return null; } if (!acomodar(p, w)) return null; }
     S.forEach(w => { delete w.mal; });
+    if (estirar) for (const [i, w] of S.entries()) for (const x of ['a', 'b']) { // un tabique no puede acabar delante de una puerta o ventana
+      const tapa = (q, l, muros) => { for (const v of muros) if (!ids.has(v.id) && Math.abs(punto(eje(v).d, eje(w).d)) <= .95 && distSeg(q, v.a, v.b) <= .02) { const t = punto([q[0] - v.a[0], q[1] - v.a[1]], eje(v).d), h = l.find(h => h.muro === v.id && t > h.pos + .01 && t < h.pos + h.ancho - .01); if (h) return h; } };
+      const h = tapa(w[x], p.huecos, p.muros); if (h && !tapa(antes[i][x], plan.huecos, viejos)) { porque = h; return null; }
+    }
     for (const { P, w } of enlaces) { // muro alineado que se quedaría suelto: se cierra con un tramo corto
       const n = eje(w).n, k = punto(delta, n), Q = [mm(P[0] + n[0] * k), mm(P[1] + n[1] * k)];
       if (dist(P, Q) >= .001 && !p.muros.some(v => distSeg(P, v.a, v.b) <= .01 && distSeg(Q, v.a, v.b) <= .01)) p.muros.push({ id: nuevoId(p.muros, 'M'), a: P, b: Q, tipo: w.tipo, grosor: w.grosor, crece: 0, carga: 'sin confirmar', aprox: true, cierre: true, ...(w.grupo ? { grupo: w.grupo } : {}) });
     }
-    if (estirar && S.length === 1 && S[0].grupo === 'armario') { // el frente sobresale del pilar que lo cerraba: se añade el costado
+    if (estirar && S.length === 1) { // el muro sobresale del pilar que lo cerraba: se añade el costado
       const w = S[0], e = eje(w), solidos = p.bloques.filter(b => SOLIDOS.includes(b.tipo)).map(rectBloque);
       for (const [P, Q] of [[antes[0].a, w.a], [antes[0].b, w.b]]) {
         const junto = p.muros.some(v => v !== w && Math.abs(punto(eje(v).d, e.d)) < .95 && (distSeg(Q, v.a, v.b) <= TOL || distPol(Q, cuerpo(v, p.muros)) <= .02)) || solidos.some(q => distPol(Q, q) <= .02);
-        if (!junto && dist(P, Q) >= .05 && solidos.some(q => distPol(P, q) <= .06)) p.muros.push({ id: nuevoId(p.muros, 'M'), a: P.map(mm), b: [...Q], tipo: w.tipo, grosor: w.grosor, crece: 0, carga: 'sin confirmar', aprox: true, cierre: true, grupo: 'armario' });
+        if (!junto && dist(P, Q) >= .05 && solidos.some(q => distPol(P, q) <= .06)) p.muros.push({ id: nuevoId(p.muros, 'M'), a: P.map(mm), b: [...Q], tipo: w.tipo, grosor: w.grosor, crece: 0, carga: 'sin confirmar', aprox: true, cierre: true, ...(w.grupo ? { grupo: w.grupo } : {}) });
       }
     }
     for (const b of p.bloques) if (ids.has(b.id) || resaltes.has(b)) { b.x = mm(b.x + delta[0]); b.y = mm(b.y + delta[1]); }
@@ -227,7 +257,7 @@ const Geo = (() => {
   }
   // Lleva un extremo a cualquier punto: así se inclina el muro. Los huecos conservan su distancia al otro extremo.
   function llevarExtremo(plan, id, ext, q) {
-    const p = copia(plan), w = p.muros.find(m => m.id === id), L0 = dist(w.a, w.b); w[ext] = q.map(mm); const L = dist(w.a, w.b); if (L < .1) return null;
+    const p = copia(plan), w = p.muros.find(m => m.id === id), L0 = dist(w.a, w.b); porque = null; w[ext] = q.map(mm); const L = dist(w.a, w.b); if (L < .1) return null;
     if (ext === 'a') for (const h of huecosDe(p, id)) h.pos = mm(h.pos + L - L0);
     w.aprox = true; return cabe(p, w) ? p : null;
   }
@@ -311,7 +341,8 @@ const Geo = (() => {
   }
   function alargar(plan, id, ext, cuanto) {
     const p = copia(plan), w = p.muros.find(m => m.id === id), k = ext === 'a' ? -cuanto : cuanto, d = eje(w).d;
-    return moverExtremo(p, w, ext, [d[0] * k, d[1] * k]) ? p : null;
+    porque = null; if (dist(w.a, w.b) + cuanto < .05) { porque = huecosDe(p, id)[0] || w; return null; }
+    return moverExtremo(p, w, ext, [d[0] * k, d[1] * k]) === true ? p : null;
   }
   // Tramo libre del muro alrededor de una posición, sin pisar otros huecos.
   function tramo(p, w, centro, salvo) {
@@ -322,26 +353,77 @@ const Geo = (() => {
     }
     return [a, b];
   }
-  function armarioUnido(p, id) { // muros de armario conectados entre sí
-    const g = p.muros.filter(w => w.grupo === 'armario'), s = new Set([id]);
-    for (let n = -1; n !== s.size;) { n = s.size; for (const v of g) if (!s.has(v.id) && g.some(w => s.has(w.id) && ['a', 'b'].some(e => distSeg(v[e], w.a, w.b) <= TOL || distSeg(w[e], v.a, v.b) <= TOL))) s.add(v.id); }
-    return s;
-  }
-  // Convierte un armario empotrado en elementos sueltos, uno por cada frente, para moverlos enteros.
-  function soltarArmario(plan, id) {
-    const p = copia(plan), ids = armarioUnido(p, id), g = calcular(p), nuevos = [];
+  const solidosDe = p => p.bloques.filter(b => SOLIDOS.includes(b.tipo)).map(rectBloque);
+  /* Un armario por cada frente: sitio que ocupa y tabiques propios. Si le falta algún lado, o ese lado es un
+     muro de la vivienda, se mide hasta lo primero que se encuentra. Lo que comparte con otro armario no es suyo. */
+  function armarios(p) {
+    const g = calcular(p), l = [];
     for (const h of p.huecos) {
-      if (h.tipo !== 'frente' || !ids.has(h.muro)) continue;
-      const w = p.muros.find(m => m.id === h.muro), e = eje(w), c = mas(w.a, e.d, h.pos + h.ancho / 2);
-      const lados = [1, -1].map(s => ({ s, r: recinto(g, mas(c, e.n, s * (Math.max(e.hi, -e.lo) + .05))) })).filter(x => x.r && !p.estancias.some(z => recinto(g, z.centro)?.n === x.r.n)).sort((a, b) => a.r.area - b.r.area);
-      if (!lados.length) continue;
-      const { s, r } = lados[0], hz = Math.abs(e.d[0]) > .5, ancho = mm(hz ? r.x1 - r.x0 : r.y1 - r.y0), fondo = mm((hz ? r.y1 - r.y0 : r.x1 - r.x0) + w.grosor);
-      const m = [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2], o = mas(m, e.n, -s * w.grosor / 2), f = [-e.n[0] * s, -e.n[1] * s]; // f: hacia dónde abre
-      p.bloques.push({ id: nuevoId(p.bloques, 'E'), tipo: 'armario', nombre: '', x: mm(o[0] - ancho / 2), y: mm(o[1] - fondo / 2), ancho, fondo, giro: Math.round((Math.atan2(f[1], f[0]) * 180 / Math.PI - 90 + 360) % 360) });
-      nuevos.push(p.bloques[p.bloques.length - 1].id);
+      const w = h.tipo === 'frente' && p.muros.find(m => m.id === h.muro); if (!w) continue;
+      const e = eje(w), c = mas(w.a, e.d, h.pos + h.ancho / 2);
+      const r = [1, -1].map(s => ({ s, r: recinto(g, mas(c, e.n, s * (Math.max(e.hi, -e.lo) + .05))) })).filter(x => x.r && !p.estancias.some(z => recinto(g, z.centro)?.n === x.r.n)).sort((a, b) => a.r.area - b.r.area)[0];
+      l.push({ h, w, e, c, r });
     }
-    if (!nuevos.length) return null;
-    return { plan: borrarMuros(p, ids), ids: nuevos };
+    for (const x of l) {
+      const { w, e, c, h } = x, solo = x.r && l.every(y => y === x || y.r?.r.n !== x.r.r.n), recto = Math.abs(e.d[0] * e.d[1]) < 1e-6; let s, centro, ancho, fondo;
+      if (solo && recto) {
+        const r = x.r.r, hz = Math.abs(e.d[0]) > .5; s = x.r.s; centro = [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2]; ancho = hz ? r.x1 - r.x0 : r.y1 - r.y0; fondo = hz ? r.y1 - r.y0 : r.x1 - r.x0;
+      } else {
+        const pols = p.muros.filter(m => m !== w).map(m => cuerpo(m, p.muros)).concat(solidosDe(p));
+        const rayo = (q, dir, max) => { for (let t = 0; t < max; t += .01) if (pols.some(z => distPol(mas(q, dir, t), z) <= .001)) return t; return max; };
+        const propio = z => p.muros.some(m => m !== w && m.grupo === 'armario' && [m.a, m.b].some(q => distSeg(q, w.a, w.b) <= TOL) && punto([(m.a[0] + m.b[0]) / 2 - c[0], (m.a[1] + m.b[1]) / 2 - c[1]], e.n) * z > .05);
+        const v = [1, -1].map(z => { const borde = z > 0 ? e.hi : -e.lo; return { z, borde, t: rayo(mas(c, e.n, z * (borde + .02)), [e.n[0] * z, e.n[1] * z], 3) + .02, p: propio(z) }; }).sort((a, b) => b.p - a.p || a.t - b.t)[0];
+        s = v.z; fondo = v.t > 1.2 ? .55 : v.t;
+        const m = mas(c, e.n, s * (v.borde + fondo / 2)), izq = rayo(m, [-e.d[0], -e.d[1]], h.pos + h.ancho / 2), der = rayo(m, e.d, e.L - h.pos - h.ancho / 2);
+        ancho = izq + der; centro = mas(m, e.d, (der - izq) / 2);
+      }
+      const f = [-e.n[0] * s, -e.n[1] * s], o = mas(centro, f, w.grosor / 2); fondo = mm(fondo + w.grosor); ancho = mm(ancho); // f: hacia dónde abre
+      Object.assign(x, { b: { tipo: 'armario', nombre: '', x: mm(o[0] - ancho / 2), y: mm(o[1] - fondo / 2), ancho, fondo, giro: Math.round(((Math.atan2(f[1], f[0]) * 180 / Math.PI - 90 + 360) % 360) * 100) / 100 } }); x.pol = rectBloque(x.b);
+    }
+    const frentes = new Set(l.map(x => x.w.id));
+    for (const x of l) x.muros = new Set([x.w.id, ...p.muros.filter(m => { const q = [(m.a[0] + m.b[0]) / 2, (m.a[1] + m.b[1]) / 2]; return m.grupo === 'armario' && !frentes.has(m.id) && distPol(q, x.pol) <= .07 && l.every(y => y === x || distPol(q, y.pol) > .07); }).map(m => m.id)]);
+    return l;
+  }
+  function armarioDe(p, id) { // el armario al que pertenece un muro
+    const l = armarios(p), m = p.muros.find(w => w.id === id), q = m && [(m.a[0] + m.b[0]) / 2, (m.a[1] + m.b[1]) / 2];
+    return l.find(x => x.muros.has(id)) || (m?.grupo === 'armario' && l.find(x => distPol(q, x.pol) <= .07)) || null;
+  }
+  const armarioUnido = (p, id) => armarioDe(p, id)?.muros || new Set([id]);
+  // Convierte un armario empotrado en un elemento suelto, para moverlo entero. Los vecinos no cambian.
+  function soltarArmario(plan, id) {
+    const p = copia(plan), x = armarioDe(p, id); if (!x) return null;
+    const b = { id: nuevoId(p.bloques, 'E'), ...x.b }; p.bloques.push(b);
+    return { plan: borrarMuros(p, x.muros), ids: [b.id] };
+  }
+  // Cada armario con su propio frente: así cambiar el fondo de uno no afecta al de al lado.
+  function separarFrentes(p) {
+    for (const w of [...p.muros]) {
+      const hs = huecosDe(p, w.id).filter(h => h.tipo === 'frente').sort((a, b) => a.pos - b.pos); if (hs.length < 2) continue;
+      const e = eje(w), fin = w.b, a = w.a, lim = [0];
+      for (let i = 1; i < hs.length; i++) {
+        const x0 = hs[i - 1].pos + hs[i - 1].ancho, x1 = hs[i].pos; let x = (x0 + x1) / 2;
+        for (const v of p.muros) if (v !== w && Math.abs(punto(eje(v).d, e.d)) < .95) for (const q of [v.a, v.b]) { const s = punto([q[0] - a[0], q[1] - a[1]], e.d); if (distSeg(q, a, fin) <= TOL && s >= x0 - .01 && s <= x1 + .01) x = s; }
+        lim.push(x);
+      }
+      hs.forEach((h, i) => { const t = i ? { ...w, id: nuevoId(p.muros, 'A') } : w; if (i) { p.muros.push(t); t.a = mas(a, e.d, lim[i]).map(mm); } t.b = i === hs.length - 1 ? fin : mas(a, e.d, lim[i + 1]).map(mm); h.muro = t.id; h.pos = mm(h.pos - lim[i]); });
+    }
+    return p;
+  }
+  /* Comprueba si la hoja de una puerta empotrada cabe dentro del muro. Los armazones comerciales piden
+     una pared acabada de 9 cm como mínimo. */
+  const CAJON_MIN = .09;
+  function cajon(p, h) {
+    const w = p.muros.find(m => m.id === h.muro), e = eje(w), l = h.ancho / h.hojas, r = [], medio = (e.lo + e.hi) / 2;
+    const lineas = p.muros.filter(m => Math.abs(punto(eje(m).d, e.d)) > .999 && Math.abs(punto([m.a[0] - w.a[0], m.a[1] - w.a[1]], e.n)) < .03);
+    const lados = h.hojas === 2 ? [-1, 1] : [h.bisagra === 'a' ? -1 : 1]; let sitio = true, solido = null;
+    for (const s of lados) for (let t = .02; t < l - .01; t += .02) {
+      const q = mas(w.a, e.d, (s < 0 ? h.pos : h.pos + h.ancho) + s * t);
+      if (!lineas.some(m => { const x = punto([q[0] - m.a[0], q[1] - m.a[1]], eje(m).d); return x > -.01 && x < eje(m).L + .01 && huecosDe(p, m.id).every(z => z.id === h.id || x < z.pos || x > z.pos + z.ancho); })) sitio = false;
+      solido ||= p.bloques.find(b => SOLIDOS.includes(b.tipo) && distPol(mas(q, e.n, medio), rectBloque(b)) < .01);
+    }
+    if (!sitio) r.push('sitio'); if (solido) r.push(solido.tipo);
+    if (w.grosor < CAJON_MIN - .0005) r.push('fino'); if (w.carga === 'de carga') r.push('carga');
+    return r;
   }
   /* Lo contrario de soltarArmario: fija el mueble en su sitio con un frente y los costados que falten.
      Los lados que ya tocan un muro o un pilar no se duplican. */
@@ -401,9 +483,9 @@ const Geo = (() => {
     for (const b of p.bloques) { id(b); b.nombre = texto(b.nombre); exige([b.x, b.y, b.ancho, b.fondo].every(num) && b.ancho > 0 && b.fondo > 0 && TIPOS_BLOQUE.includes(b.tipo), 'Archivo dañado: elemento.'); if (!num(b.giro)) b.giro = 0; }
     p.estancias.forEach((r, i) => { exige(par(r.centro), 'Archivo dañado: estancia.'); r.id = 'R' + (i + 1); r.nombre = texto(r.nombre) || 'Estancia'; for (const k of ['poligono', 'area', 'medidas']) delete r[k]; if (!(r.real && typeof r.real === 'object')) delete r.real; });
     for (const c of p.cotas) { exige(par(c.a) && par(c.b), 'Archivo dañado: cota.'); c.texto = texto(c.texto); }
-    return p;
+    return separarFrentes(p);
   }
   return { mas, punto, dist, mm, copia, eje, cuerpo, libre, angulo, cercano, distSeg, distPol, dentro, ejesBloque, rectBloque, polHueco, calcular, recinto, suelo, nuevoId, huecosDe, cabe,
-    moverMuro, moverGrupo, cortes, separar, vecino, unir, fijarArmario, alargar, llevarExtremo, girarMuro, iman, alinear, pegar, estirarBloque, tramo, armarioUnido, soltarArmario, borrarMuros, completarHueco, validar, CARGAS, APERTURAS, MATERIALES };
+    motivo, armarios, separarFrentes, cajon, moverMuro, moverGrupo, cortes, separar, vecino, unir, fijarArmario, alargar, llevarExtremo, girarMuro, iman, alinear, pegar, estirarBloque, tramo, armarioUnido, soltarArmario, borrarMuros, completarHueco, validar, CARGAS, APERTURAS, MATERIALES };
 })();
 if (typeof module !== 'undefined') module.exports = Geo;

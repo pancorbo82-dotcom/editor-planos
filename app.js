@@ -21,6 +21,7 @@ const AYUDA = { elegir: 'Toca un elemento para elegirlo y arrástralo para mover
 const ARQUITECTO = 'Un arquitecto debe confirmarlo antes de cualquier obra.';
 
 let proyecto = null, plan = null, vista = null, elegido = null, modo = false, unido = null, menu = false, varios = false, grupo = new Set(), util = 'elegir', estirar = true, anchoPrevio = 0;
+let tope = ''; // por qué no se puede seguir arrastrando
 let atras = [], adelante = [], suelos = null, guia = null, avisados = new Set();
 
 const coma = (v, n = 2) => v.toFixed(n).replace('.', ',');
@@ -66,7 +67,7 @@ addEventListener('pagehide', () => guardar(true));
 document.addEventListener('visibilitychange', () => { if (document.hidden) guardar(true); });
 async function abrir(p) {
   if (proyecto) await guardar(true);
-  proyecto = p; plan = p.plan; atras = []; adelante = []; elegido = null; grupo.clear(); avisados = new Set(); suelos = null;
+  proyecto = p; plan = Geo.separarFrentes(p.plan); if (p.original) Geo.separarFrentes(p.original); atras = []; adelante = []; elegido = null; grupo.clear(); avisados = new Set(); suelos = null;
   try { localStorage.setItem('editor-planos:abierto', p.id); } catch { /* solo se pierde el recuerdo */ }
   $('vacio').hidden = true; $('titulo').textContent = plan.nombre;
   cerrarPaneles(); encajar(); refrescar();
@@ -118,8 +119,25 @@ async function pintarProyectos() {
 }
 
 /* ---------- cambios, deshacer y rehacer ---------- */
+// Dice qué impide el cambio y cómo resolverlo.
+function porqueNo() {
+  const h = Geo.motivo(); if (!h) return 'No cabe: aplastaría una puerta, una ventana o un muro.';
+  if (h.grosor) return 'No cabe: ese muro se quedaría sin longitud.';
+  const n = h.tipo === 'frente' ? 'el frente de un armario' : ({ puerta: 'la puerta', ventana: 'la ventana', paso: 'el paso' })[h.tipo] + (h.nombre ? ' «' + h.nombre + '»' : '');
+  return `No cabe: lo impide ${n} (${cm(h.ancho)} cm), que quedaría sin sitio. Puedes estrechar ese hueco, moverlo o borrarlo.`;
+}
+// Puertas que se han corrido solas porque su muro se ha acortado.
+function avisarCorridas(antes) {
+  const pos = (p, h) => { const w = p.muros.find(m => m.id === h.muro); return mas(w.a, eje(w).d, h.pos); }, l = [];
+  for (const h of plan.huecos) {
+    const v = antes.huecos.find(x => x.id === h.id && x.muro === h.muro); if (!v || h.tipo === 'frente' || Math.abs(h.ancho - v.ancho) > .001) continue;
+    const w = plan.muros.find(m => m.id === h.muro), w0 = antes.muros.find(m => m.id === h.muro), e = eje(w0);
+    if (Math.abs(punto([w.a[0] - w0.a[0], w.a[1] - w0.a[1]], e.n)) < .001 && Math.abs(eje(w).L - e.L) > .001 && dist(pos(plan, h), pos(antes, v)) > .004) l.push(h.nombre ? '«' + h.nombre + '»' : TIPOS[h.tipo].toLowerCase());
+  }
+  if (l.length) setTimeout(() => nota('Para que quepa, se ha corrido: ' + l.join(', ') + '.'), 60);
+}
 function aplicar(nuevo) {
-  if (!nuevo) { nota('No cabe: aplastaría una puerta, una ventana o un muro.'); refrescar(); return false; }
+  if (!nuevo) { nota(porqueNo()); refrescar(); return false; }
   atras.push(plan); if (atras.length > 80) atras.shift(); adelante = [];
   plan = nuevo; cambiado(); return true;
 }
@@ -251,7 +269,7 @@ function dibujar() {
   if (unido) el('circle', { cx: unido[0], cy: unido[1], r: 7 / k, class: 'union' }, gt);
   if (guia) {
     el('line', { x1: guia.a[0], y1: guia.a[1], x2: guia.b[0], y2: guia.b[1], class: 'guia' }, gt);
-    for (const p of [guia.a, guia.b]) el('circle', { cx: p[0], cy: p[1], r: 6 / k, class: 'asa' }, gt);
+    if (gesto?.tipo === 'trazar') for (const p of [guia.a, guia.b]) el('circle', { cx: p[0], cy: p[1], r: 6 / k, class: 'asa' }, gt);
     texto([(guia.a[0] + guia.b[0]) / 2, (guia.a[1] + guia.b[1]) / 2 - 18 / k], m(dist(guia.a, guia.b)) + (dist(guia.a, guia.b) > .1 ? '  ' + Math.round(Geo.angulo(guia)) % 180 + '°' : ''), 't-guia', px(14, .1));
   }
 }
@@ -272,7 +290,7 @@ function pintarPuerta(h, p, d, n, lo, hi, g) {
     else if (acristalada(h) && h.apertura === 'corredera' && h.hojas === 2) { const y = (lo + hi) / 2 + (lado === 'a' ? -.025 : .025); linea(pt(lado === 'a' ? x0 : x0 - .06, y), pt(lado === 'a' ? x1 + .06 : x1, y), cl); }
     else { // la hoja se dibuja a medio abrir; empotrada, el cajón va dentro del muro
       const y = h.apertura === 'empotrada' ? (lo + hi) / 2 : o + h.lado * .04, m = s * L / 2;
-      if (h.apertura === 'empotrada') { const f = ini + s * L; for (const z of [-.03, .03]) linea(pt(ini, y + z), pt(f, y + z), 'trazo cajon'); linea(pt(f, y - .03), pt(f, y + .03), 'trazo cajon'); }
+      if (h.apertura === 'empotrada') { const f = ini + s * L, z = Math.max(.01, (hi - lo) / 2 - .02); el('polygon', { points: pts([pt(ini, y - z), pt(f, y - z), pt(f, y + z), pt(ini, y + z)]), class: 'cajon' }, g); }
       linea(pt(x0 + m, y), pt(x1 + m, y), cl);
       const c = (x0 + x1) / 2 + m, z = y + h.lado * (h.apertura === 'empotrada' ? (hi - lo) / 2 + .06 : .08); linea(pt(c - s * L * .2, z), pt(c + s * L * .2, z), 'trazo flecha'); for (const q of [-.04, .04]) linea(pt(c + s * L * .2, z), pt(c + s * (L * .2 - .06), z + q), 'trazo flecha');
     }
@@ -372,7 +390,7 @@ svg.addEventListener('pointermove', e => {
   if (movido > 6) pedir();
 });
 function arrastrar(p) {
-  const g = gesto; unido = null;
+  const g = gesto; unido = null; tope = '';
   if (g.tipo === 'trazar') { guia.b = iman(p, g.a); return; }
   const delta = [p[0] - g.p[0], p[1] - g.p[1]], o = g.o; let nuevo = null;
   if (g.tipo === 'grupo') nuevo = moverElegidos(g.base, [P5(delta[0]), P5(delta[1])]);
@@ -389,11 +407,15 @@ function arrastrar(p) {
     else if (o.clase === 'bloque') { x.x = mm(x.x + Math.round(delta[0] * 100) / 100); x.y = mm(x.y + Math.round(delta[1] * 100) / 100); const r = Geo.pegar(x, nuevo.muros, TIRA()); Object.assign(x, r.b); if (r.pegado) unido = ejesBloque(x).c; }
     else x.centro = [mm(x.centro[0] + delta[0]), mm(x.centro[1] + delta[1])];
   }
-  g.tope = !nuevo; if (nuevo) { plan = nuevo; suelos = null; }
+  g.tope = !nuevo ? porqueNo() : tope; if (nuevo) { plan = nuevo; suelos = null; }
 }
 function moverMuro(base, w, delta, frente) {
   const { n, d } = eje(w), u = Geo.alinear(base, w, P5(punto(delta, n)), Math.min(.12, TIRA())), v = estirar || frente ? 0 : P5(punto(delta, d));
-  return Geo.moverMuro(base, w.id, [n[0] * u + d[0] * v, n[1] * u + d[1] * v], estirar || frente);
+  const ir = k => Geo.moverMuro(base, w.id, [n[0] * k + d[0] * v, n[1] * k + d[1] * v], estirar || frente), x = P5(punto(delta, n)); let r = ir(u) || (u !== x && ir(x));
+  if (r) return r;
+  tope = porqueNo(); let a = 0, b = x; // no cabe: se queda justo en el tope
+  for (let i = 0; i < 7; i++) { const k = Math.round((a + b) * 500) / 1000, q = ir(k); if (q) { a = k; r = q; } else b = k; }
+  return r || Geo.copia(base);
 }
 function soltar(e) {
   if (!dedos.delete(e.pointerId) || dedos.size || !plan) return;
@@ -406,9 +428,9 @@ function soltar(e) {
   }
   guia = null;
   if (g.base && movido > 6) {
-    if (e.type !== 'pointerup' || plan === g.base) { plan = g.base; suelos = null; refrescar(); if (g.tope) nota('No cabe: aplastaría una puerta, una ventana o un muro.'); return; }
+    if (e.type !== 'pointerup' || plan === g.base) { plan = g.base; suelos = null; refrescar(); if (g.tope) nota(g.tope); return; }
     const hecho = plan; plan = g.base; const cambia = JSON.stringify(hecho) !== JSON.stringify(plan); suelos = null;
-    if (cambia) { aplicar(hecho); g.tipo === 'grupo' ? avisarGrupo() : avisarMovimiento(g.o); } else { refrescar(); if (g.tope) nota('No cabe: aplastaría una puerta, una ventana o un muro.'); }
+    if (cambia) { const antes = plan; aplicar(hecho); g.tipo === 'grupo' ? avisarGrupo() : avisarMovimiento(g.o); if (g.tope) nota(g.tope); else avisarCorridas(antes); } else { refrescar(); if (g.tope) nota(g.tope); }
     return;
   }
   if (e.type === 'pointerup' && movido <= 6) toque(metros(local(e)), e.shiftKey);
@@ -472,7 +494,7 @@ function accionesFicha(f, o) {
     html('p', 'Suelto: se mueve entero. Los puntos de los lados cambian solo el ancho o solo el fondo. «Fijar en su sitio» lo deja quieto y podrás volver a soltarlo.', f, 'ayuda');
   }
   if (muro?.grupo !== 'armario') return;
-  if (Geo.soltarArmario(plan, muro.id)) boton('Mover entero', g, () => { const r = Geo.soltarArmario(plan, muro.id); elegido = r.ids[0]; if (aplicar(r.plan)) nota('Armario suelto: arrástralo. Cuando esté en su sitio, pulsa «Fijar en su sitio».' + (r.ids.length > 1 ? ' Se ha separado en ' + r.ids.length + ' cuerpos.' : '')); });
+  if (Geo.soltarArmario(plan, muro.id)) boton('Mover entero', g, () => { const r = Geo.soltarArmario(plan, muro.id); elegido = r.ids[0]; if (aplicar(r.plan)) nota('Armario suelto: arrástralo. Cuando esté en su sitio, pulsa «Fijar en su sitio».'); });
   boton('Quitar armario', g, async () => { if (await preguntar('¿Quitar el armario entero?\nSe borran sus tabiques propios y el frente. Los muros que separan estancias se quedan.', [['no', 'Cancelar'], ['si', 'Quitar']]) === 'si') { elegido = null; aplicar(Geo.borrarMuros(plan, Geo.armarioUnido(plan, muro.id))); nota('Armario quitado. Puedes deshacerlo.'); } }, 'peligro');
   if (e.tipo === 'frente') html('p', 'Arrastra la línea discontinua para dar más o menos fondo al armario. «Mover entero» lo suelta para llevarlo a otro sitio; después puedes volver a fijarlo.', f, 'ayuda');
 }
@@ -495,7 +517,7 @@ function editarMuro(f, w) {
   campo(f, 'Grosor', cm(w.grosor), v => v >= 1 && v <= 150 ? cambiar(x => { x.grosor = mm(v / 100); }) : (nota('El grosor debe estar entre 1 y 150 cm.'), ficha()), 'cm');
   if (w.grupo !== 'armario') campo(f, 'Ángulo', coma(Geo.angulo(w), 1).replace(',0', ''), v => { if (v > 360) { nota('Escribe un ángulo entre 0 y 360.'); return ficha(); } if (aplicar(Geo.girarMuro(plan, w.id, v))) avisarMovimiento({ clase: 'muro', e: w }); }, '°');
   const n = eje(w).n, hz = horizontal(w), g = html('div', '', f, 'fila');
-  const mover = s => { const k = (hz ? n[1] : n[0]) > 0 ? s : -s; if (aplicar(Geo.moverMuro(plan, w.id, [n[0] * k * pasoMover / 100, n[1] * k * pasoMover / 100], estirar))) avisarMovimiento({ clase: 'muro', e: w }); };
+  const mover = s => { const antes = plan, k = (hz ? n[1] : n[0]) > 0 ? s : -s; if (aplicar(Geo.moverMuro(plan, w.id, [n[0] * k * pasoMover / 100, n[1] * k * pasoMover / 100], estirar))) { avisarMovimiento({ clase: 'muro', e: w }); avisarCorridas(antes); } };
   campo(f, 'Distancia al mover', String(pasoMover).replace('.', ','), v => { pasoMover = v; }, 'cm');
   boton(hz ? '↑ Subir' : '← Izquierda', g, () => mover(-1)); boton(hz ? '↓ Bajar' : 'Derecha →', g, () => mover(1)); f.append(g);
   casillaEstirar(f);
@@ -525,13 +547,21 @@ function editarHueco(f, h) {
   }
   const ini = nombreExt(w, 'a') === 'Izquierdo' || nombreExt(w, 'a') === 'Superior', d = ini ? h.pos : L - h.pos - h.ancho;
   campo(f, horizontal(w) ? 'Desde el extremo izquierdo' : 'Desde el extremo superior', cm(d), v => cambiar((x, p) => { const pos = ini ? v / 100 : L - v / 100 - x.ancho, [a, b] = Geo.tramo(p, w, pos + x.ancho / 2, x.id); if (pos < a - .001 || pos + x.ancho > b + .001) return false; x.pos = mm(pos); }), 'cm');
+  if (h.apertura === 'empotrada') fichaCajon(f, h, w);
   const abre = ['abatible', 'corredera', 'empotrada'].includes(h.apertura) && !(h.tipo === 'ventana' && h.apertura === 'corredera');
   if (abre) { const g = html('div', '', f, 'fila'), b = h.apertura === 'abatible'; if (h.hojas === 1) boton(b ? 'Cambiar bisagra' : 'Abrir al otro lado', g, () => { if (cambiar(x => { x.bisagra = x.bisagra === 'a' ? 'b' : 'a'; }) && h.apertura === 'empotrada') cabeCajon(h.id); }); if (h.apertura !== 'empotrada') boton(b ? 'Cambiar sentido' : 'Cambiar de cara', g, () => cambiar(x => { x.lado = -x.lado; })); }
   if (h.tipo !== 'frente') campo(f, 'Nombre', h.nombre, v => cambiar(x => { x.nombre = v; }));
 }
+const CAJON = { sitio: 'a ese lado no hay muro libre suficiente para esconder la hoja.', fino: 'el muro es demasiado fino. Una puerta empotrada pide una pared acabada de al menos 9 cm.', carga: 'está marcado como muro de carga. No se puede vaciar para esconder la hoja sin un proyecto técnico.',
+  pilar: 'hay un pilar donde se escondería la hoja.', conducto: 'hay un conducto donde se escondería la hoja.', resalte: 'hay un resalte de estructura donde se escondería la hoja.' };
+function fichaCajon(f, h, w) {
+  const l = Geo.cajon(plan, h); for (const x of l) html('p', 'No es viable así: ' + CAJON[x], f, 'aviso');
+  const opciones = [['', cm(w.grosor) + ' cm (actual)'], ...[9, 10, 10.5, 12.5].filter(x => Math.abs(x / 100 - w.grosor) > .0005).map(x => [x, String(x).replace('.', ',') + ' cm'])];
+  selector(f, 'Grosor del muro', opciones, '', v => { if (v) variar('muros', w.id, x => { x.grosor = mm(v / 100); }); });
+  html('p', 'La hoja se esconde en un armazón que sustituye a ese tramo de tabique: hay que demolerlo y rehacerlo, aunque el grosor final sea el mismo. Comprueba el grosor exacto con el fabricante y que por ahí no pasen tuberías ni cables.', f, 'ayuda');
+}
 function cabeCajon(id) { // la hoja empotrada necesita muro libre a su lado
-  const h = buscar(id).e, w = plan.muros.find(x => x.id === h.muro), [a, b] = Geo.tramo(plan, w, h.pos + h.ancho / 2, h.id), l = h.ancho / h.hojas, izq = h.pos - a, der = b - h.pos - h.ancho;
-  if (h.hojas === 2 ? izq < l || der < l : (h.bisagra === 'a' ? izq : der) < l) nota('Ojo: a ese lado no hay muro libre suficiente para esconder la hoja.'); else if (w.grosor < .1) nota('Ojo: el muro es muy fino para una puerta empotrada.');
+  const l = Geo.cajon(plan, buscar(id).e); if (l.length) nota('Ojo: ' + CAJON[l[0]]);
 }
 function editarBloque(f, b) {
   const cambiar = c => variar('bloques', b.id, c), medida = k => v => v >= 1 && v <= 1000 ? cambiar(x => { const c = ejesBloque(x).c; x[k] = mm(v / 100); x.x = mm(c[0] - x.ancho / 2); x.y = mm(c[1] - x.fondo / 2); }) : (nota('Escribe una medida entre 1 y 1000 cm.'), ficha());

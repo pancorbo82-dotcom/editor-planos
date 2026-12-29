@@ -12,7 +12,7 @@ test('mover una fachada estira los muros unidos y mantiene sus huecos', () => {
   casi(area(p, 2, 1.8), 19.8); casi(w.a[0] + h.pos, 1.2);
 });
 test('mover suelto deja abierta la estancia', () => assert.equal(area(G.moverMuro(plan(), 'M2', [-1, 0], false), 2, 1.8), undefined));
-test('no se permite aplastar un hueco', () => { assert.equal(G.moverMuro(plan(), 'M2', [2, 0], true), null); assert.equal(G.alargar(plan(), 'M5', 'b', -1), null); });
+test('no se permite aplastar un hueco', () => { assert.equal(G.moverMuro(plan(), 'M2', [2, 0], true), null); assert.equal(G.motivo().tipo, 'ventana'); assert.equal(G.alargar(plan(), 'M5', 'b', -3.6), null); });
 test('muros alineados: se cierra el escalón', () => {
   const p = plan(), m = p.muros.find(w => w.id === 'M1'); p.huecos = p.huecos.filter(h => h.id !== 'H1' && h.id !== 'H3'); m.b = [2, 0]; p.muros = p.muros.filter(w => w.id !== 'M5');
   p.muros.push({ ...m, id: 'M9', a: [2, 0], b: [6, 0] }); casi(area(p, 2, 2), 24);
@@ -33,7 +33,7 @@ test('girar e inclinar un tabique', () => {
   const p = plan(), g = G.girarMuro(p, 'M5', 45); casi(G.angulo(g.muros.find(w => w.id === 'M5')), 45, .1); casi(G.eje(g.muros.find(w => w.id === 'M5')).L, 4, .002);
   const q = G.llevarExtremo(p, 'M5', 'a', [3, 0]); assert.ok(q); assert.ok(area(q, 1, 1) < 14 && area(q, 1, 1) > 13);
 });
-test('mover un muro oblicuo mantiene las uniones', () => { const q = G.llevarExtremo(plan(), 'M5', 'a', [3, 0]), z = G.moverMuro(q, 'M5', [-.4, 0], true), w = z.muros.find(w => w.id === 'M5'); casi(w.a[1], 0); casi(w.b[1], 4); });
+test('mover un muro oblicuo mantiene las uniones', () => { const q = G.llevarExtremo(plan(), 'M5', 'a', [3, 0]), z = G.moverMuro(q, 'M5', [.4, 0], true), w = z.muros.find(w => w.id === 'M5'); casi(w.a[1], 0); casi(w.b[1], 4); });
 test('longitud libre entre caras', () => { const p = plan(); casi(G.libre(p.muros.find(w => w.id === 'M5'), p.muros), 4); p.muros[0].crece = 0; casi(G.libre(p.muros.find(w => w.id === 'M5'), p.muros), 3.85); });
 test('un pilar se pega a la cara del muro', () => {
   const p = plan(), b = { x: .06, y: 1.03, ancho: .3, fondo: .4, giro: 0 }; casi(G.pegar(b, p.muros, .15).b.x, 0); casi(G.pegar({ ...b, x: 2 }, p.muros, .15).b.x, 2);
@@ -73,3 +73,29 @@ test('una esquina de dos muros elegidos se mueve entera aunque toque un tercero'
   const q = G.moverGrupo(p, new Set(['T1', 'T2']), [-.3, -.3], true), w = i => q.muros.find(x => x.id === i); assert.ok(q);
   casi(w('T1').a[0], 1.7); casi(w('T1').a[1], 1.7); casi(w('T2').a[0], 1.7); casi(w('T2').a[1], 1.7); casi(w('T2').b[1], 4); casi(w('T1').b[0], 0);
 });
+test('una puerta interior se corre lo justo cuando su muro se acorta', () => {
+  const q = G.alargar(plan(), 'M5', 'b', -1), w = q.muros.find(w => w.id === 'M5'), h = q.huecos.find(h => h.muro === 'M5'); assert.ok(h.pos >= 0 && h.pos + h.ancho <= G.eje(w).L);
+});
+test('dos armarios seguidos cambian de fondo por separado', () => {
+  const p = plan(), m = (id, a, b, grupo) => ({ id, a, b, tipo: 'tabique', grosor: .1, crece: 0, carga: 'sin confirmar', grupo }); p.huecos = [];
+  p.muros.push(m('A1', [0, .6], [4, .6], 'armario'), m('A2', [2, 0], [2, .6], 'armario')); p.huecos.push({ id: 'H8', tipo: 'frente', nombre: '', muro: 'A1', pos: .2, ancho: 1.6, alto: null }, { id: 'H9', tipo: 'frente', nombre: '', muro: 'A1', pos: 2.2, ancho: 1.6, alto: null });
+  G.separarFrentes(p); const [i, d] = ['H8', 'H9'].map(x => p.huecos.find(h => h.id === x).muro); assert.notEqual(i, d); const a = area(p, 3, .3);
+  for (const k of [.3, -.2]) { const q = G.moverMuro(p, i, [0, k], true); casi(area(q, 3, .3), a, .02); casi(area(q, 1, .2), 1.95 * (.55 + k), .06); }
+  const s = G.soltarArmario(p, i); casi(area(s.plan, 3, .3), a, .02); assert.equal(s.ids.length, 1);
+});
+test('un armario sin uno de sus lados se puede mover entero', () => {
+  const p = plan(), m = (id, a, b) => ({ id, a, b, tipo: 'tabique', grosor: .1, crece: 0, carga: 'sin confirmar', grupo: 'armario' }); p.huecos = [];
+  p.muros.push(m('A1', [0, .6], [2, .6]), m('A2', [2, 0], [2, .6])); p.huecos.push({ id: 'H8', tipo: 'frente', nombre: '', muro: 'A1', pos: .2, ancho: 1.6, alto: null });
+  const a = G.soltarArmario(p, 'A1').plan.bloques.at(-1), q = G.borrarMuros(p, new Set(['A2'])), r = G.soltarArmario(q, 'A1'); assert.ok(r);
+  const b = r.plan.bloques.at(-1); casi(b.fondo, a.fondo, .02); casi(b.ancho, a.ancho, .12); casi(b.giro, a.giro);
+});
+test('un muro corto sin puertas no frena a los demás', () => {
+  const p = plan(); p.huecos = []; const m = (id, a, b) => ({ id, a, b, tipo: 'tabique', grosor: .1, crece: 0, carga: 'sin confirmar' });
+  p.muros.push(m('T1', [2, 0], [2, 2]), m('T2', [2, 2], [2.3, 2]), m('T3', [2.3, 2], [2.3, 4])); const n = area(p, 1, 1);
+  for (const k of [.3, .6, -.5]) { const q = G.moverMuro(p, 'T1', [k, 0], true); assert.ok(q); casi(area(q, 1, 1), n + 2 * k, .07); }
+});
+test('puerta empotrada: sitio, grosor, estructura', () => {
+  const p = plan(), h = p.huecos.find(h => h.tipo === 'puerta' && h.muro === 'M5'), w = p.muros.find(w => w.id === 'M5'); h.pos = 1.6; h.bisagra = 'a'; h.hojas = 1; w.grosor = .1; assert.deepEqual(G.cajon(p, h), []);
+  h.pos = .3; assert.deepEqual(G.cajon(p, h), ['sitio']); h.pos = 1.6; w.grosor = .07; w.carga = 'de carga'; p.bloques.push({ id: 'E9', tipo: 'pilar', x: 3.9, y: .9, ancho: .3, fondo: .3, giro: 0 }); assert.deepEqual(G.cajon(p, h), ['pilar', 'fino', 'carga']);
+});
+test('un tabique no puede acabar delante de una ventana', () => { const p = plan(); p.huecos = p.huecos.filter(h => h.muro !== 'M5'); assert.equal(G.moverMuro(p, 'M5', [-2, 0], true), null); assert.equal(G.motivo().id, 'H1'); });

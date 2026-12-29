@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Editor de planos</title>
+<meta name="description" content="Visor de planos de vivienda con medidas">
+<meta name="theme-color" content="#1f3a4d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icono.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icono-192.png">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header>
+  <h1 id="titulo">Editor de planos</h1>
+  <button id="abrir" class="principal">Abrir archivo</button>
+  <button id="verCapas" aria-expanded="false" aria-controls="capas">Capas</button>
+  <button id="verInfo" aria-expanded="false" aria-controls="info">Datos</button>
+  <input id="archivo" type="file" accept=".json,application/json" hidden>
+</header>
+<main>
+  <svg id="plano" role="img" aria-label="Plano de la vivienda"></svg>
+  <section id="vacio">
+    <h2>Abre un plano</h2>
+    <p>El archivo se queda en este dispositivo. No se envía a ningún sitio.</p>
+    <button id="abrir2" class="principal">Abrir archivo</button>
+    <button id="ejemplo">Ver un ejemplo</button>
+  </section>
+  <nav id="zoom" aria-label="Zoom">
+    <button id="mas" aria-label="Acercar">+</button>
+    <button id="menos" aria-label="Alejar">−</button>
+    <button id="ajustar" aria-label="Ver el plano entero">Todo</button>
+  </nav>
+  <aside id="capas" class="panel" hidden></aside>
+  <aside id="info" class="panel" hidden></aside>
+  <aside id="ficha" class="panel" hidden aria-live="polite"></aside>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

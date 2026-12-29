@@ -1,0 +1,4 @@
+# Planos privados: nunca se suben
+*.plano.json
+!ejemplos/estudio.plano.json
+privado/

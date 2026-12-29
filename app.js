@@ -119,9 +119,18 @@ async function pintarProyectos() {
 }
 
 /* ---------- cambios, deshacer y rehacer ---------- */
+const OBSTACULO = { pilar: 'un pilar', conducto: 'un conducto', resalte: 'un resalte de estructura', chimenea: 'la chimenea', armario: 'un armario' };
+const nombreHueco = h => ({ puerta: 'la puerta', ventana: 'la ventana', paso: 'el paso' })[h.tipo] + (h.nombre ? ' «' + h.nombre + '»' : '');
+const textoConflicto = c => c.tipo === 'cruce' ? 'Dos muros se cruzan. Puedes cortarlos por el cruce y borrar el trozo que sobre.' : c.tipo === 'tapado' ? `Hay ${OBSTACULO[c.b.tipo]} tapando ${nombreHueco(c.h)}.` : `Hay ${OBSTACULO[c.b.tipo]} a menos de 60 cm, delante de ${nombreHueco(c.h)}.`;
+let revisado = 0;
+function revisar() { // recorre los avisos uno a uno
+  const l = Geo.conflictos(plan); if (!l.length) return refrescar();
+  const c = l[revisado++ % l.length]; vista.x = c.p[0] - vista.w / 2; vista.y = c.p[1] - vista.h / 2; varios = false; grupo.clear(); util = 'elegir'; elegido = c.ids[0]; refrescar(); nota(textoConflicto(c));
+}
 // Dice qué impide el cambio y cómo resolverlo.
 function porqueNo() {
-  const h = Geo.motivo(); if (!h) return 'No cabe: aplastaría una puerta, una ventana o un muro.';
+  const h = Geo.motivo(); if (!h) return 'No cabe: pisaría un pilar, otra puerta o ventana, o el final del muro.';
+  if (OBSTACULO[h.tipo]) return `No cabe: una puerta quedaría detrás de ${OBSTACULO[h.tipo]}.`;
   if (h.grosor) return 'No cabe: ese muro se quedaría sin longitud.';
   const n = h.tipo === 'frente' ? 'el frente de un armario' : ({ puerta: 'la puerta', ventana: 'la ventana', paso: 'el paso' })[h.tipo] + (h.nombre ? ' «' + h.nombre + '»' : '');
   return `No cabe: lo impide ${n} (${cm(h.ancho)} cm), que quedaría sin sitio. Puedes estrechar ese hueco, moverlo o borrarlo.`;
@@ -136,15 +145,19 @@ function avisarCorridas(antes) {
   }
   if (l.length) setTimeout(() => nota('Para que quepa, se ha corrido: ' + l.join(', ') + '.'), 60);
 }
+function avisarConflictos(antes) {
+  const clave = c => c.tipo + c.ids.join(), v = new Set(Geo.conflictos(antes).map(clave)), c = Geo.conflictos(plan).find(c => !v.has(clave(c)));
+  if (c) setTimeout(() => nota(textoConflicto(c)), 80);
+}
 function aplicar(nuevo) {
   if (!nuevo) { nota(porqueNo()); refrescar(); return false; }
   atras.push(plan); if (atras.length > 80) atras.shift(); adelante = [];
-  plan = nuevo; cambiado(); return true;
+  const antes = plan; plan = nuevo; cambiado(); avisarConflictos(antes); return true;
 }
 function cambiado() { suelos = null; $('titulo').textContent = plan.nombre; if (!buscar(elegido)) elegido = null; for (const i of grupo) if (!buscar(i)) grupo.delete(i); guardar(); refrescar(); }
 function deshacer() { if (atras.length) { adelante.push(plan); plan = atras.pop(); cambiado(); } }
 function rehacer() { if (adelante.length) { atras.push(plan); plan = adelante.pop(); cambiado(); } }
-function variar(lista, id, cambio) { const p = Geo.copia(plan), e = p[lista].find(x => x.id === id); return cambio(e, p) === false ? aplicar(null) : aplicar(p); }
+function variar(lista, id, cambio) { const p = Geo.copia(plan), e = p[lista].find(x => x.id === id); Geo.motivo(); return cambio(e, p) === false ? aplicar(null) : aplicar(p); }
 function buscar(id, p = plan) {
   if (!id || !p) return null;
   for (const [lista, clase] of [['muros', 'muro'], ['huecos', 'hueco'], ['bloques', 'bloque'], ['estancias', 'estancia']]) { const e = p[lista].find(x => x.id === id); if (e) return { lista, clase, e }; }
@@ -266,6 +279,7 @@ function dibujar() {
   if (o) for (const a of asas(o)) { el('circle', { cx: a.p[0], cy: a.p[1], r: (a.t === 'giro' ? 10 : a.t === 'lado' ? 7 : 9) / k, class: a.t === 'giro' ? 'asa asa-giro' : a.t === 'lado' ? 'asa asa-lado' : 'asa' }, gt); if (a.t === 'giro') texto(a.p, '↻', 't-asa', 14 / k); }
   if (o?.clase === 'muro') { const { d, n, L, lo, hi } = eje(o.e), s = n[1] < 0 || (Math.abs(n[1]) < 1e-6 && n[0] > 0) ? -1 : 1; texto(mas(mas(o.e.a, d, L / 2), n, s > 0 ? hi + px(12, .16) : lo - px(12, .16)), (o.e.aprox ? '≈ ' : '') + coma(Geo.libre(o.e, plan.muros)) + ' m', 't-guia', px(13, .18), vertical(d)); }
   if (o?.clase === 'bloque' && gesto) texto(mas(ejesBloque(o.e).c, [0, -1], Math.hypot(o.e.ancho, o.e.fondo) / 2 + 34 / k), cm(o.e.ancho) + ' × ' + cm(o.e.fondo) + ' cm', 't-guia', 14 / k);
+  if (modo && !gesto) for (const c of Geo.conflictos(plan)) { el('circle', { cx: c.p[0], cy: c.p[1], r: 9 / k, class: 'conflicto' }, gt); texto(c.p, '!', 't-conflicto', 13 / k); }
   if (unido) el('circle', { cx: unido[0], cy: unido[1], r: 7 / k, class: 'union' }, gt);
   if (guia) {
     el('line', { x1: guia.a[0], y1: guia.a[1], x2: guia.b[0], y2: guia.b[1], class: 'guia' }, gt);
@@ -403,7 +417,9 @@ function arrastrar(p) {
   } else if (o.clase === 'muro' || o.e.tipo === 'frente') nuevo = moverMuro(g.base, o.clase === 'muro' ? o.e : g.base.muros.find(w => w.id === o.e.muro), delta, o.clase === 'hueco');
   else {
     nuevo = Geo.copia(g.base); const x = buscar(o.e.id, nuevo).e;
-    if (o.clase === 'hueco') { const w = nuevo.muros.find(w => w.id === x.muro), [a, b] = Geo.tramo(nuevo, w, x.pos + x.ancho / 2, x.id); x.pos = mm(Math.max(a, Math.min(b - x.ancho, x.pos + Math.round(punto(delta, eje(w).d) * 50) / 50))); }
+    if (o.clase === 'hueco') { const w = nuevo.muros.find(w => w.id === x.muro), q = x.pos + Math.round(punto(delta, eje(w).d) * 50) / 50, medio = x.pos + x.ancho / 2;
+      for (const c of [q + x.ancho / 2, medio]) { const [a, b] = Geo.tramo(nuevo, w, c, x.id); if (b - a >= x.ancho - .001) { x.pos = mm(Math.max(a, Math.min(b - x.ancho, q))); break; } }
+    }
     else if (o.clase === 'bloque') { x.x = mm(x.x + Math.round(delta[0] * 100) / 100); x.y = mm(x.y + Math.round(delta[1] * 100) / 100); const r = Geo.pegar(x, nuevo.muros, TIRA()); Object.assign(x, r.b); if (r.pegado) unido = ejesBloque(x).c; }
     else x.centro = [mm(x.centro[0] + delta[0]), mm(x.centro[1] + delta[1])];
   }
@@ -448,7 +464,7 @@ function toque(p, mayus) {
     let w = null, min = 20 / escala(); for (const v of n.muros) { const d = distPol(p, cuerpo(v, n.muros)); if (d < min) { min = d; w = v; } }
     if (!w) return nota(AYUDA[util]);
     const s = punto([p[0] - w.a[0], p[1] - w.a[1]], eje(w).d), [a, b] = Geo.tramo(n, w, s), ancho = Math.min(NUEVO[util], b - a);
-    if (ancho < .3) return nota('No queda sitio libre en ese tramo de muro.');
+    if (ancho < (util === 'ventana' ? .3 : .6)) return nota('Ahí no cabe: hay un pilar, otro hueco o el muro es demasiado corto.');
     const h = { id: Geo.nuevoId(n.huecos, 'H'), tipo: util, nombre: '', muro: w.id, pos: mm(Math.max(a, Math.min(b - ancho, s - ancho / 2))), ancho: mm(ancho), alto: util === 'puerta' ? 2.03 : null, antepecho: null };
     n.huecos.push(Geo.completarHueco(h)); elegido = h.id;
     if (!LIGEROS.includes(w.tipo) && w.carga !== 'no de carga') nota('Abrir un hueco en un muro puede afectar a la estructura. ' + ARQUITECTO);
@@ -483,6 +499,7 @@ function ficha() {
   const e = o.e; cerrar(f, () => { elegido = null; refrescar(); });
   html('h2', o.clase === 'estancia' ? e.nombre : TIPOS[e.tipo] + (e.nombre && e.tipo !== 'frente' ? ': ' + e.nombre : ''), f);
   if (modo) accionesFicha(f, o);
+  for (const c of modo ? Geo.conflictos(plan) : []) if (c.ids.includes(e.id)) html('p', textoConflicto(c), f, 'aviso');
   (modo ? { muro: editarMuro, hueco: editarHueco, bloque: editarBloque, estancia: editarEstancia } : { muro: verMuro, hueco: verHueco, bloque: verBloque, estancia: verEstancia })[o.clase](f, e);
   f.scrollTop = arriba;
 }
@@ -522,7 +539,8 @@ function editarMuro(f, w) {
   boton(hz ? '↑ Subir' : '← Izquierda', g, () => mover(-1)); boton(hz ? '↓ Bajar' : 'Derecha →', g, () => mover(1)); f.append(g);
   casillaEstirar(f);
   if (w.grupo !== 'armario') {
-    const t = html('div', '', f, 'fila'); if (Geo.cortes(plan, w).length) boton('Separar por estancias', t, () => { if (aplicar(Geo.separar(plan, new Set([w.id])))) nota('Separado. Cada tramo se mueve por su cuenta.'); });
+    const t = html('div', '', f, 'fila'); if (Geo.cruces(plan, w).length) boton('Cortar en el cruce', t, () => { const p = Geo.cortarCruces(plan, w.id); if (!p) return nota('El cruce coincide con una puerta o ventana. Muévela antes.'); if (aplicar(p)) nota('Cortado. Elige el trozo que sobre y bórralo.'); });
+    if (Geo.cortes(plan, w).length) boton('Separar por estancias', t, () => { if (aplicar(Geo.separar(plan, new Set([w.id])))) nota('Separado. Cada tramo se mueve por su cuenta.'); });
     if (Geo.vecino(plan, w)) boton('Unir tramos alineados', t, () => { if (aplicar(Geo.unir(plan, w.id))) nota('Tramos unidos en un solo muro.'); });
   }
   selector(f, 'Tipo', [...ORDEN].reverse().map(t => [t, TIPOS[t]]), w.tipo, v => cambiar(x => { if (x.grosor === GROSOR[x.tipo]) x.grosor = GROSOR[v]; x.tipo = v; delete x.alto; }));
@@ -605,11 +623,12 @@ function pintarCapas() {
 function alternar(b, p, pintar) { $(b).onclick = async () => { const abrir = $(p).hidden; cerrarPaneles(); if (abrir) { await pintar(); $(p).hidden = false; $(b).setAttribute('aria-expanded', 'true'); } }; }
 alternar('verCapas', 'capas', pintarCapas); alternar('verProyectos', 'proyectos', pintarProyectos);
 function pintarBarra() {
-  const B = $('barra'), x = B.scrollLeft; B.replaceChildren(); if (!modo) { $('menu').hidden = true; return; }
+  const B = $('barra'), x = B.scrollLeft; B.replaceChildren(); if (!modo) { $('menu').hidden = $('revisar').hidden = true; return; }
   const d = boton('↶', B, deshacer), r = boton('↷', B, rehacer); d.setAttribute('aria-label', 'Deshacer'); d.title = 'Deshacer'; r.setAttribute('aria-label', 'Rehacer'); r.title = 'Rehacer'; d.disabled = !atras.length; r.disabled = !adelante.length; html('span', '', B, 'sep');
   const e = boton('Elegir', B, () => { util = 'elegir'; menu = varios = false; grupo.clear(); refrescar(); nota(AYUDA.elegir); }); e.setAttribute('aria-pressed', String(util === 'elegir' && !menu && !varios)); e.dataset.util = 'elegir';
   const z = boton('Varios', B, () => { util = 'elegir'; menu = false; varios = !varios; grupo.clear(); if (varios && elegido) alternarEnGrupo(elegido); elegido = null; refrescar(); nota(varios ? 'Toca los elementos que quieras mover juntos y arrastra uno de ellos.' : AYUDA.elegir); }); z.id = 'varios'; z.setAttribute('aria-pressed', String(varios && !menu));
   const t = boton(util === 'elegir' ? '+ Añadir' : '+ ' + ANADIR.find(x => x[0] === util)[1], B, () => { menu = !menu; cerrarPaneles(); if (menu) { elegido = null; varios = false; grupo.clear(); } refrescar(); }); t.id = 'anadir'; t.setAttribute('aria-pressed', String(util !== 'elegir')); t.setAttribute('aria-expanded', String(menu));
+  const n = Geo.conflictos(plan).length, v = $('revisar'); v.hidden = !n; v.textContent = '! ' + n; v.title = 'Avisos por revisar'; v.setAttribute('aria-label', n + (n === 1 ? ' aviso' : ' avisos') + ' por revisar'); v.onclick = revisar;
   B.scrollLeft = x; pintarMenu();
 }
 function pintarMenu() {

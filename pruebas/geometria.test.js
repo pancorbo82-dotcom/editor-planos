@@ -99,3 +99,15 @@ test('puerta empotrada: sitio, grosor, estructura', () => {
   h.pos = .3; assert.deepEqual(G.cajon(p, h), ['sitio']); h.pos = 1.6; w.grosor = .07; w.carga = 'de carga'; p.bloques.push({ id: 'E9', tipo: 'pilar', x: 3.9, y: .9, ancho: .3, fondo: .3, giro: 0 }); assert.deepEqual(G.cajon(p, h), ['pilar', 'fino', 'carga']);
 });
 test('un tabique no puede acabar delante de una ventana', () => { const p = plan(); p.huecos = p.huecos.filter(h => h.muro !== 'M5'); assert.equal(G.moverMuro(p, 'M5', [-2, 0], true), null); assert.equal(G.motivo().id, 'H1'); });
+test('puertas y pilares: sitio libre y avisos', () => {
+  const p = plan(), pil = { id: 'E9', tipo: 'pilar', nombre: '', x: 4.05, y: 2.4, ancho: .3, fondo: .3, giro: 0 }; p.huecos = p.huecos.filter(h => h.muro !== 'M5'); p.bloques = [pil]; // pegado al tabique M5
+  const w = p.muros.find(w => w.id === 'M5'), s = w.a[1] < w.b[1] ? y => y : y => 4 - y, [a, b] = G.tramo(p, w, s(1)); casi(b - a, 2.4); casi(G.tramo(p, w, s(3.5)).reduce((x, y) => y - x), 1.3);
+  assert.equal(G.conflictos(p).length, 0); const h = { id: 'H9', tipo: 'puerta', nombre: '', muro: 'M5', pos: s(2.5) - .4, ancho: .8, alto: 2, hojas: 1 }; p.huecos.push(h); assert.equal(G.conflictos(p)[0].tipo, 'tapado');
+  pil.x = 4.4; assert.equal(G.conflictos(p)[0].tipo, 'paso'); pil.x = 4.8; assert.equal(G.conflictos(p).length, 0); h.tipo = 'ventana'; pil.x = 4.4; assert.equal(G.conflictos(p).length, 0);
+});
+test('muros que se cruzan: se avisa y se pueden cortar', () => {
+  const p = plan(), m = (id, a, b) => ({ id, a, b, tipo: 'tabique', grosor: .1, crece: 0, carga: 'sin confirmar' }); assert.equal(G.conflictos(p).length, 0); p.huecos = [];
+  p.muros.push(m('T1', [1, 1], [3, 1]), m('T2', [2, .3], [2, 2])); assert.equal(G.conflictos(p)[0].tipo, 'cruce');
+  const q = G.cortarCruces(p, 'T1'); assert.equal(q.muros.length, p.muros.length + 2); assert.equal(G.conflictos(q).length, 0);
+  p.muros.find(w => w.id === 'T2').b = [2, 1.02]; assert.equal(G.conflictos(p).length, 0); // unión en T: correcta
+});

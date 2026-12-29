@@ -1,4 +1,4 @@
-const CACHE = 'editor-planos-5';
+const CACHE = 'editor-planos-6';
 const FICHEROS = ['./', 'index.html', 'estilo.css', 'geometria.js', 'datos.js', 'app.js', 'manifest.webmanifest', 'icono.svg', 'icono-192.png', 'icono-512.png', 'ejemplos/estudio.plano.json'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FICHEROS)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('editor-planos-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));

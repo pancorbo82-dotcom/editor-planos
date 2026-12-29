@@ -58,3 +58,5 @@ text{font-family:system-ui,sans-serif;text-anchor:middle;dominant-baseline:centr
 .gruesa{stroke-width:.06}.fina{stroke-width:.015}.umbral{stroke:var(--cota);stroke-width:.012}.cajon{fill:#fff;stroke:none}.flecha{stroke:var(--cota);stroke-width:.015}
 .asa-giro{fill:#fff4dc}.t-asa{stroke:none;font-weight:700;fill:#8a5600}.union{fill:#2e9d5b;stroke:#fff;stroke-width:2;vector-effect:non-scaling-stroke}
 .asa-lado{fill:#e39a1d;stroke:#fff}
+.conflicto{fill:#c2410c;stroke:#fff;stroke-width:2;vector-effect:non-scaling-stroke;pointer-events:none}.t-conflicto{fill:#fff;stroke:none;font-weight:800;pointer-events:none}
+#revisar{color:#9a3412;border-color:#c2410c;font-weight:700}#revisar[hidden]{display:none}

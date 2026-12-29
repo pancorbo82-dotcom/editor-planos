@@ -131,9 +131,10 @@ const Geo = (() => {
     const hs = huecosDe(p, w.id).sort((a, b) => a.pos - b.pos), L = dist(w.a, w.b);
     if (FIJOS.includes(w.tipo) || hs.some(h => h.tipo === 'ventana')) return false;
     const falta = L - hs.reduce((t, h) => t + h.ancho, 0); if (falta < 0) return false;
-    const m = Math.min(.06, falta / 2); let x = m;
+    const m = Math.min(.06, falta / 2), antes = hs.map(h => h.pos); let x = m;
     for (const h of hs) { h.pos = Math.max(x, h.pos); x = h.pos + h.ancho; }
     x = L - m; for (const h of [...hs].reverse()) { h.pos = mm(Math.min(h.pos, x - h.ancho)); x = h.pos; }
+    const o = delante(p, w, PEGADO, FIRMES).find(o => hs.some((h, i) => pisa(h, o) && !pisa({ pos: antes[i], ancho: h.ancho }, o))); if (o) { porque = o.b; return false; } // no se corren hasta quedar tras un pilar
     return cabe(p, w);
   }
   /* Mueve un extremo por la dirección del muro; los huecos no cambian de sitio mientras quepan.
@@ -230,10 +231,16 @@ const Geo = (() => {
     const r = []; for (const { s } of l.sort((a, b) => b.L - a.L)) if (s >= .5 && s <= e.L - .5 && r.every(x => Math.abs(x - s) >= .5) && huecosDe(p, w.id).every(h => s <= h.pos + .001 || s >= h.pos + h.ancho - .001)) r.push(s);
     return r.sort((a, b) => a - b);
   }
-  function separar(plan, ids) { // divide cada muro donde empieza otra estancia
+  const sinHuecos = (p, w, l) => l.filter(s => huecosDe(p, w.id).every(h => s <= h.pos + .001 || s >= h.pos + h.ancho - .001));
+  // Corta un muro y los que lo cruzan, para poder borrar solo el trozo que sobra.
+  function cortarCruces(plan, id) {
+    const w = plan.muros.find(m => m.id === id);
+    return separar(plan, new Set([id, ...cruces(plan, w).map(x => x.v.id)]), (p, m) => sinHuecos(p, m, cruces(plan, plan.muros.find(v => v.id === m.id)).filter(x => m.id === id || x.v.id === id).map(x => x.s)).sort((a, b) => a - b));
+  }
+  function separar(plan, ids, donde = cortes) { // divide cada muro donde empieza otra estancia
     const p = copia(plan); let n = 0;
     for (const w of p.muros.filter(w => ids.has(w.id))) {
-      const c = cortes(p, w); if (!c.length) continue;
+      const c = donde(p, w); if (!c.length) continue;
       const d = eje(w).d, fin = w.b, a = w.a, lim = [0, ...c, dist(w.a, w.b)], hs = huecosDe(p, w.id).map(h => ({ h, pos: h.pos }));
       const tramos = lim.slice(1).map((s, i) => { const t = i ? { ...w, id: nuevoId(p.muros, 'M') } : w; if (i) p.muros.push(t); t.a = i ? mas(a, d, lim[i]).map(mm) : a; t.b = i === lim.length - 2 ? fin : mas(a, d, s).map(mm); return t; });
       for (const { h, pos } of hs) { let i = tramos.length - 1; while (i && pos + h.ancho / 2 < lim[i]) i--; h.muro = tramos[i].id; h.pos = mm(Math.max(0, pos - lim[i])); }
@@ -344,13 +351,46 @@ const Geo = (() => {
     porque = null; if (dist(w.a, w.b) + cuanto < .05) { porque = huecosDe(p, id)[0] || w; return null; }
     return moverExtremo(p, w, ext, [d[0] * k, d[1] * k]) === true ? p : null;
   }
-  // Tramo libre del muro alrededor de una posición, sin pisar otros huecos.
+  // Elementos fijos situados junto a un muro, con el trozo de muro que ocupan (x0 a x1).
+  const PEGADO = .05, FIRMES = ['pilar', 'conducto', 'chimenea'], OBSTACULOS = [...FIRMES, 'resalte']; // un resalte avisa, pero no frena
+  function delante(p, w, hasta, tipos = OBSTACULOS) {
+    const e = eje(w), r = [];
+    for (const b of p.bloques) if (tipos.includes(b.tipo)) {
+      const q = rectBloque(b).map(z => [z[0] - w.a[0], z[1] - w.a[1]]), x = q.map(z => punto(z, e.d)), y = q.map(z => punto(z, e.n));
+      const x0 = Math.min(...x), x1 = Math.max(...x); if (x1 > .001 && x0 < e.L - .001 && Math.max(Math.min(...y) - e.hi, e.lo - Math.max(...y)) < hasta) r.push({ b, x0, x1, lejos: Math.max(Math.min(...y) - e.hi, e.lo - Math.max(...y)) });
+    }
+    return r;
+  }
+  const pisa = (h, o) => Math.min(h.pos + h.ancho, o.x1) - Math.max(h.pos, o.x0) > .01;
+  function cruces(p, w) { // puntos donde otros muros lo atraviesan de lado a lado
+    const e = eje(w), l = [];
+    for (const v of p.muros) if (v !== w) {
+      const f = eje(v), z = e.d[0] * f.d[1] - e.d[1] * f.d[0]; if (Math.abs(z) < .1) continue;
+      const q = [v.a[0] - w.a[0], v.a[1] - w.a[1]], s = (q[0] * f.d[1] - q[1] * f.d[0]) / z, t = (q[0] * e.d[1] - q[1] * e.d[0]) / z;
+      if (s > w.grosor / 2 + v.grosor / 2 && s < e.L - w.grosor / 2 - v.grosor / 2 && t > v.grosor / 2 + w.grosor / 2 && t < f.L - v.grosor / 2 - w.grosor / 2) l.push({ s, v, p: mas(w.a, e.d, s) });
+    }
+    return l;
+  }
+  /* Lo que conviene revisar. No impide seguir trabajando: se marca en el plano hasta que se arregla. */
+  function conflictos(p) {
+    const l = [];
+    for (const h of p.huecos) {
+      const w = h.tipo !== 'frente' && p.muros.find(m => m.id === h.muro); if (!w) continue;
+      const e = eje(w), c = mas(mas(w.a, e.d, h.pos + h.ancho / 2), e.n, (e.lo + e.hi) / 2);
+      const o = delante(p, w, h.tipo === 'ventana' ? PEGADO : .6, h.tipo === 'ventana' ? OBSTACULOS : [...OBSTACULOS, 'armario']).filter(o => pisa(h, o)).sort((a, b) => a.lejos - b.lejos)[0];
+      if (o) l.push({ tipo: o.lejos < PEGADO ? 'tapado' : 'paso', p: c, ids: [h.id, o.b.id], h, b: o.b });
+    }
+    p.muros.forEach(w => { for (const x of cruces(p, w)) if (w.id < x.v.id) l.push({ tipo: 'cruce', p: x.p, ids: [w.id, x.v.id] }); });
+    return l;
+  }
+  // Tramo libre del muro alrededor de una posición, sin pisar otros huecos ni quedar tras un pilar.
   function tramo(p, w, centro, salvo) {
     let a = 0, b = dist(w.a, w.b);
     for (const h of huecosDe(p, w.id)) {
       if (h.id === salvo) continue;
       if (h.pos + h.ancho / 2 <= centro) a = Math.max(a, h.pos + h.ancho); else b = Math.min(b, h.pos);
     }
+    if (p.huecos.find(h => h.id === salvo)?.tipo !== 'frente') for (const o of delante(p, w, PEGADO, FIRMES)) if ((o.x0 + o.x1) / 2 <= centro) a = Math.max(a, o.x1); else b = Math.min(b, o.x0);
     return [a, b];
   }
   const solidosDe = p => p.bloques.filter(b => SOLIDOS.includes(b.tipo)).map(rectBloque);
@@ -486,6 +526,6 @@ const Geo = (() => {
     return separarFrentes(p);
   }
   return { mas, punto, dist, mm, copia, eje, cuerpo, libre, angulo, cercano, distSeg, distPol, dentro, ejesBloque, rectBloque, polHueco, calcular, recinto, suelo, nuevoId, huecosDe, cabe,
-    motivo, armarios, separarFrentes, cajon, moverMuro, moverGrupo, cortes, separar, vecino, unir, fijarArmario, alargar, llevarExtremo, girarMuro, iman, alinear, pegar, estirarBloque, tramo, armarioUnido, soltarArmario, borrarMuros, completarHueco, validar, CARGAS, APERTURAS, MATERIALES };
+    motivo, delante, cruces, conflictos, cortarCruces, armarios, separarFrentes, cajon, moverMuro, moverGrupo, cortes, separar, vecino, unir, fijarArmario, alargar, llevarExtremo, girarMuro, iman, alinear, pegar, estirarBloque, tramo, armarioUnido, soltarArmario, borrarMuros, completarHueco, validar, CARGAS, APERTURAS, MATERIALES };
 })();
 if (typeof module !== 'undefined') module.exports = Geo;

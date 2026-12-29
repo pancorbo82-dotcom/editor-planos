@@ -131,16 +131,20 @@ void main(){ ivec2 xy=ivec2(gl_FragCoord.xy), lim=textureSize(luz,0); vec4 a=tex
     for (const m of v.materiales) { m.lightMap = de; m.lightMapIntensity = Math.PI; if (!m.userData.conLuz) { m.userData.conLuz = true; m.needsUpdate = true; } }
     v.calculada = true; v.sol.intensity = v.ambiente.intensity = 0; reflejos(); exponer();
   }
-  function exponer() { // como el ojo o una cámara, se adapta a la estancia
+  function exponer(poco) { // como el ojo o una cámara, se adapta a la estancia
     const { renderer: r, escena } = v; let e = 1;
     if (v.calculada) { const l = [...v.medias.values()].sort((a, b) => a - b), m = v.dentro ? v.medias.get(v.dentro) ?? l[l.length >> 1] : l[Math.floor(l.length * .6)]; e = Math.max(.4, Math.min(40, (v.dentro ? 1.6 : 1) * Math.pow(m || .2, -.77))); }
-    r.toneMappingExposure = e; escena.background = v.dentro ? v.cieloCubo.texture : v.liso; escena.backgroundIntensity = !v.dentro ? 1 / e : v.calculada ? Math.min(1, 5 / e) : 1; for (const l of v.focos) l.material.color.setRGB(1, .86, .66).multiplyScalar(v.ajustes.lamparas ? 14 / e : .5 / e); pinta();
+    v.exposicion = e; if (!poco) r.toneMappingExposure = e; else seguir(); revelar();
+  }
+  function revelar() { // cielo y lámparas se ajustan a la exposición del momento
+    const { renderer: r, escena } = v, e = r.toneMappingExposure; escena.background = v.dentro ? v.cieloCubo.texture : v.liso; escena.backgroundIntensity = !v.dentro ? 1 / e : v.calculada ? Math.min(1, 5 / e) : 1; for (const l of v.focos) l.material.color.setRGB(1, .86, .66).multiplyScalar(v.ajustes.lamparas ? 14 / e : .5 / e); pinta();
   }
   function reflejos() { // lo que reflejan suelo, cristales y metal, visto desde la estancia
     const { CubeCamera, WebGLCubeRenderTarget, HalfFloatType, PMREMGenerator, LinearMipmapLinearFilter } = T(), { escena, renderer: r, vol, camara } = v; if (!v.calculada) return;
     const c = v.dentro ? camara.position : { x: (vol.caja[0] + vol.caja[2]) / 2, y: 6, z: (vol.caja[1] + vol.caja[3]) / 2 };
+    const d = v.diana.visible; v.diana.visible = false;
     const b = new WebGLCubeRenderTarget(128, { type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter }), k = new CubeCamera(.05, 80, b), t = r.toneMapping, a = escena.environment; k.position.set(c.x, v.dentro ? 1.2 : c.y, c.z);
-    escena.environment = null; r.toneMapping = T().NoToneMapping; k.update(r, escena); r.toneMapping = t; const p = new PMREMGenerator(r), e = p.fromCubemap(b.texture); escena.environment = e.texture; v.entorno?.dispose(); v.entorno = e; p.dispose(); b.dispose(); a?.dispose?.();
+    escena.environment = null; r.toneMapping = T().NoToneMapping; k.update(r, escena); r.toneMapping = t; const p = new PMREMGenerator(r), e = p.fromCubemap(b.texture); escena.environment = e.texture; v.entorno?.dispose(); v.entorno = e; v.diana.visible = d; p.dispose(); b.dispose(); a?.dispose?.();
   }
 
   // Trabaja por franjas y espera a que la tarjeta gráfica termine cada una, para no bloquear el dispositivo.
@@ -166,7 +170,7 @@ void main(){ ivec2 xy=ivec2(gl_FragCoord.xy), lim=textureSize(luz,0); vec4 a=tex
   }
 
   /* ---------- escena y movimiento ---------- */
-  let pedido = 0; const pinta = () => { pedido ||= requestAnimationFrame(() => { pedido = 0; if (v) v.renderer.render(v.escena, v.camara); }); };
+  let pedido = 0; const pinta = () => { pedido ||= requestAnimationFrame(() => { pedido = 0; if (v) { v.renderer.render(v.escena, v.camara); v.alPintar?.(v); } }); };
   function abrir(caja, plan) {
     cerrar(); const X = T(), { WebGLRenderer, Scene, PerspectiveCamera, OrthographicCamera, Mesh, PlaneGeometry, BufferGeometry, BufferAttribute, MeshStandardMaterial, MeshBasicMaterial, HemisphereLight, DirectionalLight, TextureLoader } = X;
     const lona = document.createElement('canvas'); lona.setAttribute('aria-label', 'Vivienda en 3D'); lona.tabIndex = 0; caja.prepend(lona);
@@ -177,7 +181,7 @@ void main(){ ivec2 xy=ivec2(gl_FragCoord.xy), lim=textureSize(luz,0); vec4 a=tex
     const movil = matchMedia('(pointer:coarse)').matches || (navigator.deviceMemory || 8) < 4, N = Vista3D.atlas || Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), movil ? 1024 : 2048);
     r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.toneMapping = X.AgXToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = X.PCFSoftShadowMap; r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = true;
     const vol = Volumen.crear(plan), malla = mallar(vol, N), escena = new Scene(), camara = new PerspectiveCamera(50, 1, .05, 200);
-    v = { caja, lona, renderer: r, vol, malla, N, puede, escena, camara, dentro: 0, focos: [], cristales: [], materiales: [], ajustes: { sol: 215, altura: 38, lamparas: true, techo: false }, plana: new OrthographicCamera(-1, 1, 1, -1, 0, 1), escenaPlana: new Scene(), lamina: new Mesh(new PlaneGeometry(2, 2)) };
+    v = { caja, lona, renderer: r, vol, malla, N, puede, escena, camara, dentro: 0, mando: [0, 0], teclas: new Set(), vel: [0, 0, 0], viaje: null, focos: [], cristales: [], materiales: [], ajustes: { sol: 215, altura: 38, lamparas: true, techo: false }, plana: new OrthographicCamera(-1, 1, 1, -1, 0, 1), escenaPlana: new Scene(), lamina: new Mesh(new PlaneGeometry(2, 2)) };
     v.lamina.frustumCulled = false; v.escenaPlana.add(v.lamina);
     const at = { position: new BufferAttribute(malla.pos, 3), normal: new BufferAttribute(malla.nor, 3), color: new BufferAttribute(malla.col.filter((_, i) => i % 4 < 3), 3), uv: new BufferAttribute(malla.uv, 2), uv1: new BufferAttribute(malla.uv1, 2) };
     const sinDoble = m => { m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_maps>', X.ShaderChunk.lights_fragment_maps.replace('iblIrradiance += getIBLIrradiance( geometryNormal );', '#ifndef USE_LIGHTMAP\niblIrradiance += getIBLIrradiance( geometryNormal );\n#endif')); }; v.materiales.push(m); return m; };
@@ -189,6 +193,8 @@ void main(){ ivec2 xy=ivec2(gl_FragCoord.xy), lim=textureSize(luz,0); vec4 a=tex
     const vidrio = new MeshStandardMaterial({ color: '#dcebee', transparent: true, opacity: .13, roughness: .04, metalness: 0, side: X.DoubleSide, depthWrite: false });
     for (const q of vol.vidrios) { const g = new BufferGeometry(), e = [[0, 0], [1, 0], [1, 1], [0, 1]].flatMap(([a, b]) => [q.o[0] + q.U[0] * a * q.w, q.o[1] + b * q.h, q.o[2] + q.U[2] * a * q.w]); g.setAttribute('position', new BufferAttribute(new Float32Array(e), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.computeVertexNormals(); const o = new Mesh(g, vidrio); escena.add(o); v.cristales.push(o); }
     const disco = new X.CircleGeometry(.14, 28); for (const e of vol.estancias) if (e.reg > 1 && !e.abierta) { const o = new Mesh(disco, new MeshBasicMaterial({ color: '#fff' })); o.rotation.x = Math.PI / 2; o.position.set(e.centro[0], vol.H - .006, e.centro[1]); escena.add(o); v.focos.push(o); }
+    for (const o of [v.suelo, v.resto]) { o.geometry.boundsTree = new X.MeshBVH(o.geometry); o.raycast = X.acceleratedRaycast; }
+    v.diana = new Mesh(new X.RingGeometry(.13, .17, 40), new MeshBasicMaterial({ color: '#e39a1d', toneMapped: false, transparent: true, opacity: .9, depthWrite: false })); v.diana.rotation.x = -Math.PI / 2; v.diana.visible = false; escena.add(v.diana);
     v.ambiente = new HemisphereLight('#eef4ff', '#b9a790', 2.1); v.sol = new DirectionalLight('#fff1dc', 2.4); escena.add(v.ambiente, v.sol, v.sol.target); v.sol.castShadow = true; v.sol.shadow.mapSize.set(2048, 2048); v.sol.shadow.bias = -.0004; v.sol.shadow.normalBias = .02; ponerSol();
     v.liso = new X.Color('#e9edee').multiplyScalar(1.6); fondo(); controles(); fuera(); v.vigia = new ResizeObserver(medir); v.vigia.observe(caja); medir(); exponer();
     lona.addEventListener('webglcontextlost', e => { e.preventDefault(); if (v?.lona === lona) { v.parar = true; v.perdido?.(); } });
@@ -206,32 +212,64 @@ void main(){ ivec2 xy=ivec2(gl_FragCoord.xy), lim=textureSize(luz,0); vec4 a=tex
     for (let t = -.1; t < .2; t += .02) for (let d = 4, zt = z + t * (z1 - z0); d < (m?.d || 90); d *= 1.03) { c.position.set(x, 0, zt).addScaledVector(dir, d); c.lookAt(x, 0, zt); c.updateMatrixWorld(); let bien = true; for (const a of [x0, x1]) for (const b of [z0, z1]) for (const y of [0, v.vol.H]) { q.set(a, y, b).project(c); if (Math.abs(q.x) > .94 || q.y > .94 || q.y < -.82 || q.z > 1) bien = false; } if (bien) { m = { d, zt }; break; } }
     m ||= { d: 90, zt: z }; v.orbita.target.set(x, 0, m.zt); c.position.set(x, 0, m.zt).addScaledVector(dir, m.d); v.orbita.update(); v.movida = false;
   }
-  function fuera() { v.dentro = 0; v.movida = false; v.camara.fov = 45; v.camara.updateProjectionMatrix(); v.orbita.enabled = true; encuadre(); if (v.calculada) reflejos(); exponer(); v.cambio?.(0); }
+  function fuera() { v.dentro = 0; v.viaje = null; v.vel.fill(0); v.faltaReflejo = false; v.movida = false; v.camara.fov = 45; v.camara.updateProjectionMatrix(); v.orbita.enabled = true; encuadre(); if (v.calculada) reflejos(); exponer(); v.cambio?.(0); }
   function mirar() { const c = v.camara, p = Math.cos(v.cabeceo); c.lookAt(c.position.x + Math.sin(v.rumbo) * p, c.position.y + Math.sin(v.cabeceo), c.position.z - Math.cos(v.rumbo) * p); pinta(); }
+  const zona = (x, z) => v.vol.estancias.find(e => e.reg > 1 && e.reg === v.vol.region(x, z));
+  function colocar(x, z) { // en los umbrales se mantiene la última estancia
+    const e = zona(x, z), antes = v.dentro; v.camara.position.set(x, OJOS, z); if (e || !antes) v.dentro = e?.reg || 1; if (antes !== v.dentro) { if (v.calculada) { v.faltaReflejo = true; exponer(antes > 0); } else exponer(); v.cambio?.(v.dentro); }
+  }
   function entrar(x, z, rumbo) {
-    const r = v.vol.region(x, z), antes = v.dentro; v.dentro = Math.max(1, r); v.orbita.enabled = false; v.camara.fov = v.camara.aspect < 1 ? 80 : 62; v.camara.updateProjectionMatrix(); v.camara.position.set(x, OJOS, z); if (rumbo !== undefined) { v.rumbo = rumbo; v.cabeceo = -.06; } mirar(); if (antes !== v.dentro) { if (v.calculada) reflejos(); exponer(); } v.cambio?.(v.dentro);
+    v.viaje = null; v.orbita.enabled = false; if (!v.dentro) { v.camara.fov = v.camara.aspect < 1 ? 80 : 62; v.camara.updateProjectionMatrix(); } if (rumbo !== undefined) { v.rumbo = rumbo; v.cabeceo = -.06; } colocar(x, z); mirar(); seguir();
+  }
+  /* Andar: la velocidad crece y frena poco a poco, y al rozar una pared se desliza por ella. */
+  const PASO = 1.7, CUERPO = .2;
+  function libre(x, z, dx, dz) { // ¿cabe una persona al avanzar? Se mira a la altura de la cadera y del pecho
+    const { Raycaster, Vector3 } = T(), L = Math.hypot(dx, dz); if (L < 1e-6) return true; const u = new Vector3(dx / L, 0, dz / L), lado = [-u.z * CUERPO * .8, u.x * CUERPO * .8];
+    for (const y of [.4, 1.2]) for (const k of [-1, 0, 1]) { const q = new Raycaster(new Vector3(x + lado[0] * k, y, z + lado[1] * k), u, 0, L + CUERPO); q.firstHitOnly = true; if (q.intersectObjects([v.resto, ...v.cristales], false).length) return false; } return true;
+  }
+  function empujar(dx, dz) { const c = v.camara.position; if (libre(c.x, c.z, dx, dz)) colocar(c.x + dx, c.z + dz); else { if (dx && libre(c.x, c.z, dx, 0)) colocar(c.x + dx, c.z); if (dz && libre(c.x, c.z, 0, dz)) colocar(c.x, c.z + dz); } }
+  function viajar(x, z) { // se desliza hasta el punto tocado
+    const c = v.camara.position, d = Math.hypot(x - c.x, z - c.z); if (d < .05) return; if (matchMedia('(prefers-reduced-motion:reduce)').matches) return entrar(x, z); v.viaje = { x0: c.x, z0: c.z, x, z, t: 0, dura: Math.max(.45, Math.min(2.2, d / 2.6)) }; seguir();
+  }
+  function seguir() { if (v && !v.marcha) { v.marcha = true; v.antes = performance.now(); requestAnimationFrame(tic); } }
+  function tic(ahora) {
+    if (!v) return; const dt = Math.min(.05, Math.max(0, (ahora - v.antes) / 1000)); v.antes = ahora; const m = v.mando, t = v.teclas, si = (...k) => k.some(x => t.has(x)) ? 1 : 0; let mueve = false;
+    if (v.dentro) {
+      const f = Math.max(-1, Math.min(1, si('w', 'arrowup') - si('s', 'arrowdown') - m[1])), l = Math.max(-1, Math.min(1, si('d') - si('a') + m[0])), g = si('arrowright', 'e') - si('arrowleft', 'q'), k = 1 - Math.exp(-dt * 9), rapido = si('shift') ? 1.8 : 1;
+      if (f || l) v.viaje = null; v.vel[0] += (f * PASO * rapido - v.vel[0]) * k; v.vel[1] += (l * PASO * rapido - v.vel[1]) * k; v.vel[2] += (g * 1.9 - v.vel[2]) * k;
+      if (Math.hypot(...v.vel) > .02) { mueve = true; const [a, b, c] = v.vel; v.rumbo += c * dt; const n = Math.sin(v.rumbo), o = Math.cos(v.rumbo); empujar((n * a + o * b) * dt, (-o * a + n * b) * dt); mirar(); } else v.vel.fill(0);
+      if (f || l || g) mueve = true;
+      if (v.viaje) { const q = v.viaje; q.t = Math.min(1, q.t + dt / q.dura); const e = q.t * q.t * (3 - 2 * q.t); colocar(q.x0 + (q.x - q.x0) * e, q.z0 + (q.z - q.z0) * e); mirar(); mueve = true; if (q.t >= 1) v.viaje = null; }
+    }
+    const R = v.renderer, falta = Math.log(v.exposicion / R.toneMappingExposure); if (Math.abs(falta) > .01) { R.toneMappingExposure *= Math.exp(falta * (1 - Math.exp(-dt * 4))); revelar(); mueve = true; }
+    if (!mueve && v.faltaReflejo) { v.faltaReflejo = false; reflejos(); pinta(); }
+    if (mueve) requestAnimationFrame(tic); else v.marcha = false;
   }
   function irA(id) { // entra por el lado desde el que se ve más estancia
     const e = v.vol.estancias.find(q => q.id === id); if (!e) return fuera(); const { Raycaster, Vector3 } = T(), rayo = new Raycaster(), largo = (x, z, a) => { rayo.set(new Vector3(x, 1.2, z), new Vector3(Math.sin(a), 0, -Math.cos(a))); return rayo.intersectObjects([v.resto, ...v.cristales], false)[0]?.distance ?? 12; }; let m = null;
     for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, d = Math.min(9, largo(...e.centro, a)); if (!m || d > m.d) m = { a, d }; } let k = Math.max(0, m.d - .45); while (k > .05 && v.vol.region(e.centro[0] + Math.sin(m.a) * k, e.centro[1] - Math.cos(m.a) * k) !== e.reg) k -= .1; k = Math.max(0, k); entrar(e.centro[0] + Math.sin(m.a) * k, e.centro[1] - Math.cos(m.a) * k, m.a + Math.PI);
   }
-  function andar(f, l) { const c = v.camara.position, dx = Math.sin(v.rumbo) * f + Math.cos(v.rumbo) * l, dz = -Math.cos(v.rumbo) * f + Math.sin(v.rumbo) * l, k = Math.hypot(dx, dz), { Raycaster, Vector3 } = T(), r = new Raycaster(new Vector3(c.x, 1.1, c.z), new Vector3(dx / k, 0, dz / k), 0, k + .25); if (!r.intersectObjects([v.resto, ...v.cristales], false).length) entrar(c.x + dx, c.z + dz); }
   function controles() {
     const { OrbitControls, Raycaster, Vector2 } = T(), c = v.lona, o = v.orbita = new OrbitControls(v.camara, c); o.maxPolarAngle = 1.5; o.minDistance = 2; o.maxDistance = 90; o.addEventListener('change', pinta); o.addEventListener('start', () => { v.movida = true; });
     const dedos = new Map(); let ini = null, sep = 0;
-    c.addEventListener('pointerdown', e => { dedos.set(e.pointerId, [e.clientX, e.clientY]); ini = dedos.size === 1 ? [e.clientX, e.clientY, 0] : null; if (v.dentro) c.setPointerCapture(e.pointerId); if (dedos.size === 2) { const [a, b] = [...dedos.values()]; sep = Math.hypot(a[0] - b[0], a[1] - b[1]); } });
-    c.addEventListener('pointermove', e => { const p = dedos.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; dedos.set(e.pointerId, [e.clientX, e.clientY]); if (ini) ini[2] += Math.hypot(dx, dy); if (!v.dentro) return;
+    const punto = e => { const b = c.getBoundingClientRect(), r = new Raycaster(); r.firstHitOnly = true; r.setFromCamera(new Vector2((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - b.top) / b.height * 2), v.camara); const h = r.intersectObjects([v.suelo, v.resto, ...(v.dentro ? v.cristales : []), ...(v.tapa.visible ? [v.tapa] : [])], false)[0]; if (!h) return null; const n = h.face.normal, suelo = n.y > .5 && h.point.y < .05; return { suelo, x: h.point.x + (suelo ? 0 : n.x * Math.sign(-n.dot(r.ray.direction)) * .7), z: h.point.z + (suelo ? 0 : n.z * Math.sign(-n.dot(r.ray.direction)) * .7) }; };
+    c.addEventListener('pointerdown', e => { c.focus({ preventScroll: true }); v.viaje = null; v.diana.visible = false; dedos.set(e.pointerId, [e.clientX, e.clientY]); ini = dedos.size === 1 ? [e.clientX, e.clientY, 0] : null; if (v.dentro) c.setPointerCapture(e.pointerId); if (dedos.size === 2) { const [a, b] = [...dedos.values()]; sep = Math.hypot(a[0] - b[0], a[1] - b[1]); } });
+    c.addEventListener('pointermove', e => { const p = dedos.get(e.pointerId); if (!p) { if (v.dentro && e.pointerType === 'mouse') { const h = punto(e), d = v.diana; d.visible = !!h?.suelo; if (h) d.position.set(h.x, .012, h.z); c.style.cursor = h?.suelo ? 'pointer' : ''; pinta(); } return; } const dx = e.clientX - p[0], dy = e.clientY - p[1]; dedos.set(e.pointerId, [e.clientX, e.clientY]); if (ini) ini[2] += Math.hypot(dx, dy); if (!v.dentro) return;
       if (dedos.size === 2) { const [a, b] = [...dedos.values()], s = Math.hypot(a[0] - b[0], a[1] - b[1]); zum(sep / s); sep = s; return; } const k = v.camara.fov / 57 / c.clientHeight * 1.1; v.rumbo -= dx * k; v.cabeceo = Math.max(-1.3, Math.min(1.3, v.cabeceo + dy * k)); mirar(); });
     const zum = k => { v.camara.fov = Math.max(25, Math.min(95, v.camara.fov * k)); v.camara.updateProjectionMatrix(); pinta(); };
     c.addEventListener('wheel', e => { if (v.dentro) { e.preventDefault(); zum(e.deltaY > 0 ? 1.06 : .94); } }, { passive: false });
-    const sube = e => { dedos.delete(e.pointerId); if (e.type === 'pointerup' && ini && ini[2] < 6) { const b = c.getBoundingClientRect(), r = new Raycaster(); r.setFromCamera(new Vector2((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - b.top) / b.height * 2), v.camara); const h = r.intersectObjects([v.suelo, v.resto, ...(v.tapa.visible ? [v.tapa] : [])], false)[0]; if (h && h.face.normal.y > .5 && h.point.y < .05) { if (v.dentro) entrar(h.point.x, h.point.z); else { const e = v.vol.estancias.find(q => q.reg === v.vol.region(h.point.x, h.point.z)); if (e) irA(e.id); } } } ini = null; };
-    c.addEventListener('pointerup', sube); c.addEventListener('pointercancel', sube);
-    c.addEventListener('keydown', e => { if (!v.dentro) return; const k = { ArrowUp: [.25, 0], w: [.25, 0], ArrowDown: [-.25, 0], s: [-.25, 0], a: [0, -.25], d: [0, .25] }[e.key]; if (k) { andar(...k); e.preventDefault(); } if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { v.rumbo += e.key === 'ArrowLeft' ? -.12 : .12; mirar(); e.preventDefault(); } if (e.key === 'Escape') fuera(); });
+    const sube = e => {
+      dedos.delete(e.pointerId); const h = e.type === 'pointerup' && ini && ini[2] < 8 ? punto(e) : null; ini = null; if (!h) return;
+      if (!v.dentro) { const q = h.suelo && zona(h.x, h.z); if (q) irA(q.id); } else if (zona(h.x, h.z) || h.suelo) viajar(h.x, h.z);
+    };
+    c.addEventListener('pointerup', sube); c.addEventListener('pointercancel', sube); c.addEventListener('pointerleave', () => { if (v && v.diana.visible) { v.diana.visible = false; pinta(); } });
+    const teclas = ['w', 'a', 's', 'd', 'q', 'e', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'], baja = e => { if (!v?.dentro || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]') || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return; const k = e.key.toLowerCase(); if (k === 'escape') return fuera(); if (teclas.includes(k)) { v.teclas.add(k); if (k !== 'shift') e.preventDefault(); seguir(); } };
+    v.oyentes = [['keydown', baja], ['keyup', e => v?.teclas.delete(e.key.toLowerCase())], ['blur', () => v?.teclas.clear()]]; for (const [n, f] of v.oyentes) addEventListener(n, f);
   }
   function ajustar(a) { Object.assign(v.ajustes, a); if ('techo' in a) { v.tapa.visible = a.techo; } if ('sol' in a || 'altura' in a) ponerSol(); exponer(); }
   function cerrar() {
-    if (!v) return; const x = v; v = null; x.parar = true; x.vigia?.disconnect(); x.orbita?.dispose(); const L = x.luz; if (L) for (const k of ['a', 'b', 'c', 'd', 'medida', 'puntos', 'ts', 'colores', 'geo', 'calc', 'limpia', 'mide']) L[k].dispose(); L?.U.dispose();
+    if (!v) return; const x = v; v = null; x.parar = true; for (const [n, f] of x.oyentes || []) removeEventListener(n, f); x.vigia?.disconnect(); x.orbita?.dispose(); const L = x.luz; if (L) for (const k of ['a', 'b', 'c', 'd', 'medida', 'puntos', 'ts', 'colores', 'geo', 'calc', 'limpia', 'mide']) L[k].dispose(); L?.U.dispose();
     x.entorno?.dispose(); x.cieloCubo?.dispose(); x.escena.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose?.(); }); x.renderer.dispose(); x.renderer.forceContextLoss(); x.lona.remove();
   }
-  return { abrir, cerrar, calcular, irA, fuera, ajustar, parar: () => { if (v) v.parar = true; }, get estado() { return v; } };
+  return { abrir, cerrar, calcular, irA, fuera, ajustar, mover: (x, y) => { if (v) { v.mando = [x, y]; seguir(); } }, ponerse: (x, z) => { if (v?.dentro && zona(x, z)) entrar(x, z); }, alPintar: f => { if (v) v.alPintar = f; }, parar: () => { if (v) v.parar = true; }, get estado() { return v; } };
 })();

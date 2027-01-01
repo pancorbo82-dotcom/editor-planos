@@ -179,7 +179,7 @@ function avisarConflictos(antes) {
 function aplicar(nuevo) {
   if (!nuevo) { nota(porqueNo()); refrescar(); return false; }
   atras.push(plan); if (atras.length > 80) atras.shift(); adelante = [];
-  const antes = plan; plan = nuevo; cambiado(); avisarConflictos(antes); return true;
+  const antes = plan; plan = Geo.olvidar(nuevo); cambiado(); avisarConflictos(antes); return true;
 }
 function cambiado() { suelos = null; $('titulo').textContent = plan.nombre; if (!buscar(elegido)) elegido = null; for (const i of grupo) if (!buscar(i)) grupo.delete(i); guardar(); refrescar(); }
 function deshacer() { if (atras.length) { adelante.push(plan); plan = atras.pop(); cambiado(); } }
@@ -246,7 +246,7 @@ const escala = () => svg.clientWidth / vista.w; // píxeles por metro
 const pts = l => l.map(p => p.map(v => v.toFixed(3)).join(',')).join(' ');
 const murosVisibles = () => plan.muros.filter(w => capas.armarios || w.grupo !== 'armario');
 const bloqueVisible = b => b.tipo === 'chimenea' ? capas.chimenea : b.tipo === 'armario' ? capas.armarios : b.tipo === 'resalte' || capas.pilares;
-function refrescar() { dibujar(); ficha(); pintarBarra(); }
+function refrescar() { if (en3d) { pintarBarra(); return; } dibujar(); ficha(); pintarBarra(); }
 function dibujar() {
   if (!plan || !vista) return;
   svg.replaceChildren();
@@ -719,7 +719,7 @@ async function ver3d(si) {
   if (si && !plan) return nota('Primero abre o crea un plano.');
   const t = ++turno3d; if (si && modo) editar(false); Vista3D.cerrar(); en3d = si; $('volumen').hidden = !si; document.body.classList.toggle('en-3d', si); $('ver3d').setAttribute('aria-pressed', String(si)); $('ver3d').textContent = si ? '2D' : '3D'; $('ver3d').setAttribute('aria-label', si ? 'Volver al plano' : 'Ver en 3D');
   verMando(false); cerrarLuz(); cerrarPaneles(); if (!si) { refrescar(); return; }
-  avisado3d = false; elegido = null; ficha(); nota('Preparando la vista en 3D…');
+  avisado3d = false; hechos3d = 0; elegido = null; ficha(); nota('Preparando la vista en 3D…');
   try {
     try { await cargar3d(); } catch { throw new Error('No se ha podido cargar la parte 3D. Comprueba la conexión y prueba otra vez.'); }
     await new Promise(ok => requestAnimationFrame(() => setTimeout(ok))); if (t !== turno3d) return;
@@ -727,6 +727,7 @@ async function ver3d(si) {
     const r = Vista3D.abrir($('volumen'), plan, exterior()), S = $('lugar'); S.replaceChildren(new Option('Desde fuera', '')); for (const e of r.estancias) S.append(new Option(e.nombre, e.id));
     $('techo3d').setAttribute('aria-pressed', 'false'); $('techo3d').disabled = false;
     const V = Vista3D.estado; V.cambio = n => { S.value = n ? V.vol.estancias.find(e => e.reg === n)?.id ?? '' : ''; $('techo3d').disabled = !!n; verMando(!!n); if (n && !avisado3d) { avisado3d = true; nota('Arrastra para mirar. Para moverte, toca el suelo, usa el mando redondo o toca el plano pequeño. Con teclado: flechas o W A S D.'); } };
+    V.sinMaterial = () => nota('No se ha podido descargar ese material. Hace falta conexión la primera vez.');
     V.sinVista = () => nota('Esta vista del exterior no está descargada. Hace falta conexión la primera vez.');
     pintarMini(); Vista3D.alPintar(v => { if (!v.dentro) return; const c = v.camara.position, g = $('mini').querySelector('g'); g?.setAttribute('transform', 'translate(' + c.x.toFixed(2) + ' ' + c.z.toFixed(2) + ') rotate(' + (v.rumbo * 180 / Math.PI).toFixed(1) + ')'); });
     V.perdido = () => { ver3d(false); preguntar('El dispositivo se ha quedado sin memoria gráfica y ha cerrado la vista en 3D. El plano no se ha perdido. Prueba con menos calidad o cierra otras pestañas.', [['no', 'Entendido']]); };
@@ -740,7 +741,7 @@ function pintarMini() { // plano pequeño para saber dónde estás y colocarte
   { const a = exterior().norte * Math.PI / 180, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, k = Math.min((x1 - x0) / 2 / Math.max(.01, Math.abs(Math.sin(a))), (y1 - y0) / 2 / Math.max(.01, Math.abs(Math.cos(a)))) - .6; el('text', { x: cx + Math.sin(a) * k, y: cy - Math.cos(a) * k }, M, 'N'); }
   const g = el('g', {}, M); el('path', { d: 'M0 0L-1.3 -2.4Q0 -3.1 1.3 -2.4Z', class: 've' }, g); el('circle', { r: .42, class: 'yo' }, g);
 }
-function cerrarLuz() { $('luz').hidden = true; for (const b of ['verLuz', 'verExterior']) $(b).setAttribute('aria-expanded', 'false'); }
+function cerrarLuz() { dejarPintura(); $('luz').hidden = true; for (const b of ['verLuz', 'verExterior', 'verPintura']) $(b).setAttribute('aria-expanded', 'false'); }
 function panel3d(boton, titulo) { cerrarLuz(); const P = $('luz'); P.replaceChildren(); cerrar(P, cerrarLuz); html('h2', titulo, P); P.hidden = false; $(boton).setAttribute('aria-expanded', 'true'); return P; }
 let relojExterior = 0;
 function cambiarExterior(c) { Object.assign(exterior(), c); Vista3D.ajustar(c); if ('norte' in c) pintarMini(); clearTimeout(relojExterior); relojExterior = setTimeout(guardar, 400); }
@@ -763,9 +764,63 @@ function pintarLuz(mensaje) {
   const q = html('label', 'Calidad', P, 'campo'), s = document.createElement('select'); s.id = 'luz-calidad'; for (const k in CALIDADES) s.append(new Option(CALIDADES[k][0], k, false, k === calidad3d)); s.onchange = () => { calidad3d = s.value; }; q.append(s);
   const f = html('div', '', P, 'fila'); boton('Calcular luz', f, calcularLuz, 'principal').id = 'calcular'; if (mensaje) { const p = html('p', mensaje, P, 'aviso'); p.id = 'luz-fin'; p.setAttribute('role', 'status'); }
 }
+/* ---------- pinturas y suelos ---------- */
+let pint = null, hechos3d = 0;
+const GRUPOS = { pintura: 'Pintura', madera: 'Madera', baldosa: 'Baldosa', piedra: 'Piedra', cemento: 'Cemento', ladrillo: 'Ladrillo', textil: 'Textil' };
+const COLORES = [['Blanco', '#f7f7f5'], ['Blanco roto', '#f1efea'], ['Crema', '#efe6d2'], ['Arena', '#dccbb0'], ['Topo', '#b5a797'], ['Gris claro', '#d4d6d6'], ['Gris', '#9a9ea0'], ['Antracita', '#43484c'], ['Negro', '#222426'], ['Salvia', '#a9b59d'], ['Oliva', '#6f7a55'], ['Verde bosque', '#2f4a3d'], ['Azul cielo', '#b7cfdd'], ['Petróleo', '#2c5566'], ['Azul marino', '#25344d'], ['Lavanda', '#bdb5cf'], ['Rosa empolvado', '#dcb8ae'], ['Terracota', '#b8644a'], ['Mostaza', '#cf9d3f'], ['Burdeos', '#6b2a35']];
+const vol3d = () => Vista3D.estado.vol, zonaDe = (p = plan) => pint.zona && p.acabados?.zonas.find(z => z.id === pint.zona), clonar = f => ({ ...f });
+function dejarPintura() { if (!pint) return; pint = null; $('luz').classList.remove('pinta'); document.body.classList.remove('pintando'); if (Vista3D.estado) { Vista3D.estado.alTocar = null; Vista3D.marcar(); } }
+function empezarPintura() { const P = panel3d('verPintura', 'Pinturas y suelos'); pint = { c: null, zona: '', alcance: 'esta', grupo: '', esquina: undefined }; P.classList.add('pinta'); document.body.classList.add('pintando'); html('p', 'Toca una pared, un suelo o un techo para cambiar su acabado.', P, 'ayuda'); Vista3D.estado.alTocar = tocarSuperficie; }
+function tocarSuperficie(i, punto) {
+  const c = vol3d().caras[i]; if (pint.esquina !== undefined) return marcarEsquina(c, punto);
+  if (!Acabados.tipo(c) || !Acabados.estancia(vol3d(), c.reg)) return nota(c.mat === 'armario' || c.mat === 'puerta' ? 'Las puertas y los armarios todavía no se pueden cambiar.' : 'Aquí no se puede cambiar el acabado. Toca una pared, un suelo o un techo del interior.');
+  const M = Acabados.marco(plan, c), [x, y] = M.mide(punto), q = Vista3D.estado.piezas.filter(p => p.i === i && p.zona).map(p => plan.acabados.zonas.find(z => z.id === p.zona)).filter(z => { const k = Acabados.marco(plan, vol3d().caras.find(w => (Acabados.tipo(w) === 'pared' ? w.due : Acabados.tipo(w)) === z.sup && Acabados.estancia(vol3d(), w.reg)?.id === z.est)).mide(punto); return k[0] >= z.x0 && k[0] <= z.x1 && k[1] >= z.y0 && k[1] <= z.y1; }).pop();
+  pint.c = c; pint.zona = q?.id || ''; pint.alcance = 'esta'; pint.grupo = ''; pint.sitio = [x, y]; resaltar(); pintarPintura(); $('luz').scrollTop = 0;
+}
+function actual3d() { const z = zonaDe(); return z ? z.f : Acabados.base(plan, pint.c, Acabados.estancia(vol3d(), pint.c.reg)); }
+function resaltar() {
+  const V = vol3d(), { c, zona, alcance } = pint, t = Acabados.tipo(c), todas = alcance === 'esta' && t !== 'pared' ? 'estancia' : alcance, caras = new Set(Acabados.superficie(plan, V, c).caras);
+  Vista3D.marcar(q => { const k = V.caras[q.i]; return zona && alcance === 'esta' ? q.zona === zona : !q.zona && q.f && Acabados.tipo(k) === t && (todas === 'esta' ? caras.has(q.i) : todas === 'estancia' ? k.reg === c.reg : !Acabados.estancia(V, k.reg)?.abierta && k.reg > 1); });
+}
+function cambiar3d(hacer) { const p = Geo.copia(plan); if (hacer(p) === false) return false; aplicar(p); hechos3d++; Vista3D.vestir(plan); Vista3D.marcar(); return true; }
+function ponerAcabado(f) { cambiar3d(p => Acabados.poner(p, vol3d(), pint.c, pint.zona, pint.alcance, f)); pintarPintura(); }
+function pintarPintura() {
+  const P = $('luz'), alto = P.scrollTop, { c } = pint, e = Acabados.estancia(vol3d(), c.reg), t = Acabados.tipo(c), z = zonaDe(), f = actual3d(), m = MATERIALES.find(q => q.id === f.m) || MATERIALES[0]; if (pint.zona && !z) { pint.zona = ''; }
+  P.replaceChildren(); cerrar(P, cerrarLuz); html('h2', (z ? 'Zona de ' + { pared: 'pared', suelo: 'suelo', techo: 'techo' }[t] : { pared: 'Pared', suelo: 'Suelo', techo: 'Techo' }[t]) + ' · ' + e.nombre, P);
+  const A = html('label', 'Aplicar a', P, 'campo'), s = document.createElement('select'); s.id = 'pinta-alcance'; const ops = [...(z ? [['esta', 'Solo esta zona']] : t === 'pared' ? [['esta', 'Esta pared']] : []), ['estancia', t === 'pared' ? 'Paredes de la estancia' : t === 'suelo' ? 'Suelo de la estancia' : 'Techo de la estancia'], ...(e.abierta ? [] : [['casa', 'Toda la vivienda']])]; if (!ops.some(o => o[0] === pint.alcance)) pint.alcance = ops[0][0]; for (const [v, n] of ops) s.append(new Option(n, v, false, v === pint.alcance)); s.onchange = () => { pint.alcance = s.value; resaltar(); }; A.append(s);
+  const vale = MATERIALES.filter(q => q.para.includes(t[0])), gs = Object.keys(GRUPOS).filter(g => vale.some(q => q.grupo === g)), g = gs.includes(pint.grupo) ? pint.grupo : gs.includes(m.grupo) ? m.grupo : gs[0], F = html('div', '', P); F.id = 'familias';
+  for (const k of gs) { const b = boton(GRUPOS[k], F, () => { pint.grupo = k; pintarPintura(); }); b.setAttribute('aria-pressed', String(k === g)); }
+  if (g !== 'pintura' || vale.filter(q => q.grupo === g).length > 1) { const G = html('div', '', P); G.id = 'muestras'; for (const q of vale.filter(q => q.grupo === g)) { const b = boton('', G, () => ponerAcabado({ m: q.id, ...(q.tinte && f.c && m.grupo !== 'pintura' ? { c: f.c } : {}), ...(f.g ? { g: 1 } : {}) })); b.dataset.material = q.id; b.setAttribute('aria-pressed', String(q.id === f.m)); const i = document.createElement('img'); i.alt = ''; i.loading = 'lazy'; i.src = Vista3D.materiales?.[q.id + '-mini'] || 'lib/materiales/' + q.id + '-mini.webp'; b.append(i, q.nombre); } }
+  const tinte = g === 'pintura' ? MATERIALES[0] : m.grupo === g && m.tinte ? m : null;
+  if (tinte) {
+    html('h3', 'Color', P); const C = html('div', '', P); C.id = 'colores'; const da = x => ponerAcabado({ m: tinte.id, c: x, ...(f.g && tinte.id !== 'pintura' ? { g: 1 } : {}) });
+    for (const [n, x] of COLORES) { const b = boton('', C, () => da(x)); b.style.background = x; b.title = n; b.setAttribute('aria-label', n); b.setAttribute('aria-pressed', String(f.m === tinte.id && f.c === x)); }
+    const l = html('label', 'Otro color', P, 'campo'), i = document.createElement('input'); i.type = 'color'; i.id = 'otro-color'; i.value = f.c || '#f1efea'; i.onchange = () => da(i.value); l.append(i);
+  }
+  if (g === m.grupo && g !== 'pintura' && f.m !== 'pintura') { const l = html('label', '', P, 'campo casilla'), i = document.createElement('input'); i.type = 'checkbox'; i.id = 'girar-material'; i.checked = !!f.g; i.onchange = () => { const n = clonar(f); i.checked ? n.g = 1 : delete n.g; ponerAcabado(n); }; l.append(i, 'Girar el dibujo 90°'); }
+  html('h3', z ? 'Medidas de la zona' : 'Varios acabados', P);
+  if (z) {
+    const k = Acabados.superficie(plan, vol3d(), pint.c), pared = t === 'pared', pon = (q, v) => { cambiar3d(p => { const w = p.acabados.zonas.find(x => x.id === z.id); q(w, v); if (w.x1 - w.x0 < .01 || w.y1 - w.y0 < .01) return false; }); pintarPintura(); }, r = v => Math.round(v * 1000) / 1000, bx = pared ? r(k.x0) : k.x0, by = k.y0;
+    campo(P, pared ? 'Desde la izquierda' : 'Desde la izquierda del plano', r(z.x0 - bx), v => pon((w, v) => { const a = w.x1 - w.x0; w.x0 = r(bx + v); w.x1 = r(w.x0 + a); }, v), 'm'); campo(P, 'Ancho', r(z.x1 - z.x0), v => pon((w, v) => { w.x1 = r(w.x0 + v); }, v), 'm');
+    campo(P, pared ? 'Desde el suelo' : 'Desde arriba del plano', r(z.y0 - by), v => pon((w, v) => { const a = w.y1 - w.y0; w.y0 = r(by + v); w.y1 = r(w.y0 + a); }, v), 'm'); campo(P, pared ? 'Alto' : 'Largo', r(z.y1 - z.y0), v => pon((w, v) => { w.y1 = r(w.y0 + v); }, v), 'm');
+    boton('Quitar esta zona', html('div', '', P, 'fila'), () => { cambiar3d(p => { p.acabados.zonas = p.acabados.zonas.filter(x => x.id !== z.id); }); pint.zona = ''; pintarPintura(); nota('Zona quitada. Puedes deshacerlo.'); }, 'peligro').id = 'quitar-zona';
+  } else {
+    html('p', 'Divide la superficie en zonas y da a cada una su acabado.', P, 'ayuda'); const q = html('div', '', P, 'fila'); boton('Dibujar zona', q, () => { pint.esquina = null; Vista3D.marcar(); P.replaceChildren(); html('h2', 'Zona nueva', P); const a = html('p', 'Toca una esquina de la zona y luego la opuesta. Cerca de un borde, se ajusta sola.', P, 'ayuda'); a.id = 'pinta-pide'; boton('Cancelar', html('div', '', P, 'fila'), () => { pint.esquina = undefined; resaltar(); pintarPintura(); }); }).id = 'dibujar-zona';
+    if (t === 'pared') boton('Zócalo de 1 m', q, () => { const k = Acabados.superficie(plan, vol3d(), c); zonaNueva({ x0: k.x0, x1: k.x1, y0: k.y0, y1: k.y0 + 1 }); }).id = 'zocalo'; else boton('Partir en dos', q, () => { const k = Acabados.superficie(plan, vol3d(), c), a = k.x1 - k.x0 >= k.y1 - k.y0; zonaNueva({ x0: k.x0, x1: a ? (k.x0 + k.x1) / 2 : k.x1, y0: k.y0, y1: a ? k.y1 : (k.y0 + k.y1) / 2 }); }).id = 'partir';
+  }
+  if (Vista3D.estado.calculada) html('p', 'La luz calculada sigue valiendo, pero sus reflejos de color son de antes. Al terminar, vuelve a calcularla en «Luz».', P, 'aviso');
+  const u = boton('Deshacer', html('div', '', P, 'fila'), () => { if (!hechos3d) return; const x = exterior(); hechos3d--; deshacer(); plan.exterior = x; guardar(); Vista3D.vestir(plan); Vista3D.marcar(); pintarPintura(); }); u.id = 'deshacer3d'; u.disabled = !hechos3d; P.scrollTop = alto;
+}
+function zonaNueva(r) { const f = Acabados.tipo(pint.c) === 'suelo' ? { m: actual3d().m === 'gres_60' ? 'laminate_floor_02' : 'gres_60' } : { m: 'pintura', c: actual3d().c === '#a9b59d' ? '#dccbb0' : '#a9b59d' }; let id; if (!cambiar3d(p => { id = Acabados.nuevaZona(p, vol3d(), pint.c, r, f); })) return; pint.zona = id; pint.alcance = 'esta'; pint.grupo = ''; pintarPintura(); $('luz').scrollTop = 0; nota('Zona creada. Elige ahora su acabado.'); }
+function marcarEsquina(c, punto) {
+  const V = vol3d(), k = Acabados.superficie(plan, V, pint.c); if (!k.caras.includes(V.caras.indexOf(c))) return nota('Toca dentro de la misma superficie.');
+  const cerca = (v, l) => l.reduce((a, b) => Math.abs(b - v) < Math.abs(a - v) ? b : a, 1e9), zs = (plan.acabados?.zonas || []).filter(z => z.est === Acabados.estancia(V, c.reg).id && z.sup === (Acabados.tipo(c) === 'pared' ? pint.c.due : Acabados.tipo(c))), ajusta = (v, l) => { const b = cerca(v, l); return Math.abs(b - v) < .15 ? b : Math.round(v * 100) / 100; }, [a, b] = k.M.mide(punto), x = ajusta(a, [k.x0, k.x1, ...zs.flatMap(z => [z.x0, z.x1])]), y = ajusta(b, [k.y0, k.y1, ...zs.flatMap(z => [z.y0, z.y1])]);
+  if (!pint.esquina) { pint.esquina = [x, y]; Vista3D.marcar(null, k.M.punto(x, y)); $('pinta-pide').textContent = 'Ahora toca la esquina opuesta.'; return; }
+  const [p, q] = pint.esquina; if (Math.abs(p - x) < .05 || Math.abs(q - y) < .05) return nota('La zona es demasiado estrecha. Toca la esquina opuesta, en diagonal.'); pint.esquina = undefined; zonaNueva({ x0: Math.min(p, x), x1: Math.max(p, x), y0: Math.min(q, y), y1: Math.max(q, y) });
+}
 const duracion = s => s < 90 ? Math.max(1, Math.round(s)) + ' s' : Math.round(s / 60) + ' min';
 async function calcularLuz() {
-  const P = $('luz'), t = turno3d, [, pasadas, lado] = CALIDADES[calidad3d]; P.querySelectorAll('input,select').forEach(x => { x.disabled = true; }); const f = P.querySelector('.fila'); f.replaceChildren(); P.querySelector('.aviso')?.remove(); P.querySelector('.cerrar').hidden = true; $('verExterior').disabled = true;
+  const P = $('luz'), t = turno3d, [, pasadas, lado] = CALIDADES[calidad3d]; P.querySelectorAll('input,select').forEach(x => { x.disabled = true; }); const f = P.querySelector('.fila'); f.replaceChildren(); P.querySelector('.aviso')?.remove(); P.querySelector('.cerrar').hidden = true; $('verExterior').disabled = $('verPintura').disabled = true;
   const b = document.createElement('progress'); b.max = 1; b.value = 0; b.setAttribute('aria-label', 'Avance del cálculo'); f.before(b); const d = html('p', 'Preparando…', P, 'ayuda'); d.id = 'luz-avance'; f.before(d); boton('Parar y quedarme con esto', f, () => Vista3D.parar()).id = 'parar';
   let fin = '', q = null, bloqueo = null; navigator.wakeLock?.request('screen').then(x => { bloqueo = x; if (fin) x.release(); }).catch(() => { /* la pantalla puede apagarse */ });
   try {
@@ -773,14 +828,14 @@ async function calcularLuz() {
     const bien = await Vista3D.calcular({ pasadas, lado }, x => { q = x; b.value = x.parte; d.textContent = (x.parte * 100).toFixed(x.parte < .1 ? 1 : 0) + ' %' + (x.s > 3 && x.parte > 0 ? '. Quedan unos ' + duracion(x.s / x.parte * (1 - x.parte)) : '') + '. Puedes seguir moviéndote.'; });
     fin = bien ? 'Luz calculada en ' + duracion(q.s) + ' con ' + q.nucleos + (q.nucleos === 1 ? ' núcleo' : ' núcleos') + ' (' + q.pasada + ' pasadas, imagen de ' + q.N + '). Si cambias el exterior o el plano, hay que calcularla otra vez.' : 'Se ha parado antes de tener un primer resultado.';
   } catch (e) { fin = 'No se ha podido calcular la luz. La vista normal sigue funcionando. (' + (e?.message || e) + ')'; console.warn(e); }
-  bloqueo?.release().catch(() => {}); $('verExterior').disabled = false; if (t === turno3d && en3d) pintarLuz(fin);
+  bloqueo?.release().catch(() => {}); $('verExterior').disabled = $('verPintura').disabled = false; if (t === turno3d && en3d) pintarLuz(fin);
 }
 $('ver3d').onclick = () => ver3d(!en3d); $('lugar').onchange = e => { e.target.value ? Vista3D.irA(e.target.value) : Vista3D.fuera(); Vista3D.estado?.lona.focus(); };
 $('mini').onpointerdown = $('mini').onpointermove = e => { if (e.type === 'pointermove' && !e.buttons) return; e.preventDefault(); const p = new DOMPoint(e.clientX, e.clientY).matrixTransform($('mini').getScreenCTM().inverse()); Vista3D.ponerse(p.x, p.y); };
 { const A = $('andar'), i = A.firstElementChild, mueve = e => { const b = A.getBoundingClientRect(), R = b.width / 2; let x = (e.clientX - b.left - R) / (R * .75), y = (e.clientY - b.top - R) / (R * .75); const k = Math.hypot(x, y); if (k > 1) { x /= k; y /= k; } if (k < .12) x = y = 0; i.style.transform = 'translate(' + x * R * .6 + 'px,' + y * R * .6 + 'px)'; Vista3D.mover(x, y); }, suelta = () => { i.style.transform = ''; Vista3D.mover(0, 0); };
   A.onpointerdown = e => { e.preventDefault(); A.setPointerCapture(e.pointerId); mueve(e); }; A.onpointermove = e => { if (A.hasPointerCapture(e.pointerId)) mueve(e); }; A.onlostpointercapture = suelta; }
 $('techo3d').onclick = e => { const si = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', String(si)); Vista3D.ajustar({ techo: si }); };
-for (const [b, pinta] of [['verLuz', () => pintarLuz()], ['verExterior', pintarExterior]]) $(b).onclick = () => { if (!Vista3D.estado || Vista3D.estado.calculando) return; if ($(b).getAttribute('aria-expanded') === 'true') cerrarLuz(); else { cerrarPaneles(); pinta(); } };
+for (const [b, pinta] of [['verLuz', () => pintarLuz()], ['verExterior', pintarExterior], ['verPintura', empezarPintura]]) $(b).onclick = () => { if (!Vista3D.estado || Vista3D.estado.calculando) return; if ($(b).getAttribute('aria-expanded') === 'true') cerrarLuz(); else { cerrarPaneles(); pinta(); } };
 addEventListener('keydown', e => {
   if (!modo || $('dialogo').open || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
   const k = e.key.toLowerCase();

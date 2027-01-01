@@ -242,7 +242,7 @@ const Geo = (() => {
     for (const w of p.muros.filter(w => ids.has(w.id))) {
       const c = donde(p, w); if (!c.length) continue;
       const d = eje(w).d, fin = w.b, a = w.a, lim = [0, ...c, dist(w.a, w.b)], hs = huecosDe(p, w.id).map(h => ({ h, pos: h.pos }));
-      const tramos = lim.slice(1).map((s, i) => { const t = i ? { ...w, id: nuevoId(p.muros, 'M') } : w; if (i) p.muros.push(t); t.a = i ? mas(a, d, lim[i]).map(mm) : a; t.b = i === lim.length - 2 ? fin : mas(a, d, s).map(mm); return t; });
+      const tramos = lim.slice(1).map((s, i) => { const t = i ? { ...w, id: nuevoId(p.muros, 'M') } : w; if (i) { p.muros.push(t); heredar(p, w.id, t.id); } t.a = i ? mas(a, d, lim[i]).map(mm) : a; t.b = i === lim.length - 2 ? fin : mas(a, d, s).map(mm); return t; });
       for (const { h, pos } of hs) { let i = tramos.length - 1; while (i && pos + h.ancho / 2 < lim[i]) i--; h.muro = tramos[i].id; h.pos = mm(Math.max(0, pos - lim[i])); }
       n += c.length;
     }
@@ -445,7 +445,7 @@ const Geo = (() => {
         for (const v of p.muros) if (v !== w && Math.abs(punto(eje(v).d, e.d)) < .95) for (const q of [v.a, v.b]) { const s = punto([q[0] - a[0], q[1] - a[1]], e.d); if (distSeg(q, a, fin) <= TOL && s >= x0 - .01 && s <= x1 + .01) x = s; }
         lim.push(x);
       }
-      hs.forEach((h, i) => { const t = i ? { ...w, id: nuevoId(p.muros, 'A') } : w; if (i) { p.muros.push(t); t.a = mas(a, e.d, lim[i]).map(mm); } t.b = i === hs.length - 1 ? fin : mas(a, e.d, lim[i + 1]).map(mm); h.muro = t.id; h.pos = mm(h.pos - lim[i]); });
+      hs.forEach((h, i) => { const t = i ? { ...w, id: nuevoId(p.muros, 'A') } : w; if (i) { p.muros.push(t); heredar(p, w.id, t.id); t.a = mas(a, e.d, lim[i]).map(mm); } t.b = i === hs.length - 1 ? fin : mas(a, e.d, lim[i + 1]).map(mm); h.muro = t.id; h.pos = mm(h.pos - lim[i]); });
     }
     return p;
   }
@@ -512,6 +512,20 @@ const Geo = (() => {
     if (!(h.desigual === true && h.tipo === 'puerta' && h.apertura === 'abatible' && h.hojas === 2)) delete h.desigual;
     h.bisagra = h.bisagra === 'b' ? 'b' : 'a'; h.lado = h.lado < 0 ? -1 : 1; return h;
   }
+  /* Pinturas y suelos: base = { 'suelo:E1': acabado, 'M3:s+:E1': acabado… }; zonas = trozos con otro acabado dentro de una superficie */
+  function limpiarAcabados(a) {
+    const obj = v => v && typeof v === 'object' && !Array.isArray(v), f = x => { if (!obj(x) || typeof x.m !== 'string' || !/^[a-z0-9_]{1,60}$/.test(x.m)) return null; return { m: x.m, ...(/^#[0-9a-f]{6}$/i.test(x.c) ? { c: x.c.toLowerCase() } : {}), ...(x.g ? { g: 1 } : {}) }; }, r = { base: {}, zonas: [] }, num = v => typeof v === 'number' && isFinite(v) && Math.abs(v) < 1000;
+    if (!obj(a)) return r; for (const [k, v] of Object.entries(obj(a.base) ? a.base : {}).slice(0, 5000)) { const x = f(v); if (x && /^[\w:+-]{1,80}$/.test(k) && k !== '__proto__') r.base[k] = x; }
+    for (const z of Array.isArray(a.zonas) ? a.zonas.slice(0, 1000) : []) { const x = f(z?.f); if (x && typeof z.id === 'string' && /^\w{1,20}$/.test(z.id) && /^[\w:+-]{1,80}$/.test(z.sup) && typeof z.est === 'string' && [z.x0, z.x1, z.y0, z.y1].every(num) && z.x1 > z.x0 && z.y1 > z.y0) r.zonas.push({ id: z.id, sup: z.sup, est: z.est.slice(0, 40), x0: z.x0, x1: z.x1, y0: z.y0, y1: z.y1, f: x }); }
+    return r;
+  }
+  function heredar(p, de, a) { // al partir un muro, el trozo nuevo conserva su pintura
+    for (const k of Object.keys(p.acabados?.base || {})) if (k.startsWith(de + ':')) p.acabados.base[a + k.slice(de.length)] = { ...p.acabados.base[k] };
+  }
+  function olvidar(p) { // quita lo que era de muros, bloques o estancias que ya no existen
+    if (!p.acabados) return p; const ids = new Set([...p.muros, ...p.bloques, ...p.estancias].map(e => e.id)), vive = s => s.split(':').every(x => /^(suelo|techo|pared|[se][+-])$/.test(x) || ids.has(x));
+    for (const k of Object.keys(p.acabados.base)) if (!vive(k)) delete p.acabados.base[k]; p.acabados.zonas = p.acabados.zonas.filter(z => ids.has(z.est) && vive(z.sup)); return p;
+  }
   const CARGAS = ['sin confirmar', 'de carga', 'no de carga'];
   function validar(p) {
     const num = v => typeof v === 'number' && isFinite(v) && Math.abs(v) < 1000, par = v => Array.isArray(v) && v.length === 2 && v.every(num);
@@ -521,6 +535,7 @@ const Geo = (() => {
     for (const k of ['muros', 'huecos', 'bloques', 'estancias', 'cotas']) { p[k] ??= []; exige(Array.isArray(p[k]) && p[k].length < 2000 && p[k].every(e => e && typeof e === 'object'), 'Archivo dañado: ' + k + '.'); }
     p.nombre = texto(p.nombre) || 'Plano sin nombre'; delete p.suelos;
     if (!(num(p.alturaTecho) && p.alturaTecho > 1)) p.alturaTecho = 2.5;
+    if (p.acabados !== undefined) p.acabados = limpiarAcabados(p.acabados);
     if (p.exterior !== undefined) { // orientación, vista y sol de la vista en 3D
       const x = p.exterior || {}, g = (v, d) => num(v) ? ((v % 360) + 360) % 360 : d; p.exterior = { vista: typeof x.vista === 'string' && /^[a-z0-9_]{0,60}$/.test(x.vista) ? x.vista : '', norte: g(x.norte, 0), giro: g(x.giro, 0), sol: g(x.sol, 215), altura: num(x.altura) ? Math.min(80, Math.max(0, x.altura)) : 38, lamparas: x.lamparas !== false };
     }
@@ -535,7 +550,7 @@ const Geo = (() => {
     for (const c of p.cotas) { exige(par(c.a) && par(c.b), 'Archivo dañado: cota.'); c.texto = texto(c.texto); }
     return separarFrentes(p);
   }
-  return { mas, punto, dist, mm, copia, eje, cuerpo, libre, angulo, cercano, distSeg, distPol, dentro, ejesBloque, rectBloque, polHueco, calcular, recinto, suelo, nuevoId, huecosDe, cabe,
+  return { olvidar, limpiarAcabados, mas, punto, dist, mm, copia, eje, cuerpo, libre, angulo, cercano, distSeg, distPol, dentro, ejesBloque, rectBloque, polHueco, calcular, recinto, suelo, nuevoId, huecosDe, cabe,
     motivo, delante, cruces, conflictos, cortarCruces, armarios, separarFrentes, cajon, moverMuro, moverGrupo, cortes, separar, vecino, unir, fijarArmario, alargar, llevarExtremo, girarMuro, iman, alinear, pegar, estirarBloque, tramo, armarioUnido, soltarArmario, borrarMuros, completarHueco, hojasDe, CRISTAL, validar, CARGAS, APERTURAS, MATERIALES };
 })();
 if (typeof module !== 'undefined') module.exports = Geo;

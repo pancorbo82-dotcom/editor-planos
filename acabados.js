@@ -1,0 +1,47 @@
+'use strict';
+/* Pinturas y suelos, sin interfaz: qué acabado lleva cada superficie y cómo se divide en zonas. */
+const Acabados = (() => {
+  const INICIO = { pared: { m: 'pintura', c: '#e9e8e5' }, exterior: { m: 'pintura', c: '#cec5b9' }, techo: { m: 'pintura', c: '#eeedea' }, suelo: { m: 'laminate_floor_02' }, terraza: { m: 'gres_60', c: '#cfc6b8' } };
+  const tipo = c => c.mat === 'suelo' || c.mat === 'terraza' ? 'suelo' : c.mat === 'techo' ? 'techo' : c.due && (c.mat === 'pared' || c.mat === 'exterior' && c.reg > 1) ? 'pared' : '';
+  const datos = p => p.acabados ||= { base: {}, zonas: [] };
+  const supDe = c => tipo(c) === 'pared' ? c.due : tipo(c);
+  const estancia = (vol, reg) => vol.porReg ? vol.porReg.get(reg) : (vol.porReg = new Map(vol.estancias.filter(e => e.reg > 1).reverse().map(e => [e.reg, e]))).get(reg);
+  function base(plan, c, e) { // de lo más concreto a lo general
+    const t = tipo(c), b = plan.acabados?.base || {}, k = e ? ':' + e.id : ''; return e && b[supDe(c) + k] || e && b[t + k] || !e?.abierta && b[t] || INICIO[INICIO[c.mat] ? c.mat : t];
+  }
+  /* Medidas de una superficie: en suelos y techos, x y z del plano; en paredes, distancia a lo largo (de izquierda a derecha, vista de frente) y altura. */
+  const origen = (plan, due) => { const id = due.split(':')[0], w = plan.muros.find(q => q.id === id); if (w) return w.a; const b = plan.bloques.find(q => q.id === id); return b ? [b.x + b.ancho / 2, b.y + b.fondo / 2] : [0, 0]; };
+  function marco(plan, c) { const ref = tipo(c) === 'pared' ? origen(plan, c.due) : [0, 0], t = [c.n[2], -c.n[0]], off = c.o[0] * c.n[0] + c.o[1] * c.n[1] + c.o[2] * c.n[2], pared = tipo(c) === 'pared'; return { pared, n: c.n, t, ref, off, mide: p => pared ? [(p[0] - ref[0]) * t[0] + (p[2] - ref[1]) * t[1], p[1]] : [p[0], p[2]], punto: (x, y) => { if (!pared) return [x, off * c.n[1], y]; const k = off - ref[0] * c.n[0] - ref[1] * c.n[2]; return [ref[0] + t[0] * x + c.n[0] * k, y, ref[1] + t[1] * x + c.n[2] * k]; } }; }
+  const esquinas = c => [[0, 0], [1, 1]].map(([a, b]) => [0, 1, 2].map(e => c.o[e] + c.U[e] * a * c.w + c.V[e] * b * c.h));
+  const coplanar = (a, b) => a.reg === b.reg && tipo(a) === tipo(b) && a.n[0] * b.n[0] + a.n[1] * b.n[1] + a.n[2] * b.n[2] > .9999 && Math.abs((a.o[0] - b.o[0]) * a.n[0] + (a.o[1] - b.o[1]) * a.n[1] + (a.o[2] - b.o[2]) * a.n[2]) < .003;
+  function superficie(plan, vol, c) { // todos los trozos de la misma pared, aunque el plano la tenga en varios tramos
+    const M = marco(plan, c), l = []; vol.caras.forEach((q, i) => { if (tipo(q) && coplanar(c, q)) { const p = esquinas(q).map(M.mide); l.push({ i, x0: Math.min(p[0][0], p[1][0]), x1: Math.max(p[0][0], p[1][0]), y0: Math.min(p[0][1], p[1][1]), y1: Math.max(p[0][1], p[1][1]) }); } });
+    const ini = l.find(q => vol.caras[q.i] === c), junto = M.pared ? [ini] : l, faltan = new Set(l.filter(q => q !== ini)); if (M.pared) for (let k = 0; k < junto.length; k++) for (const q of faltan) { const a = junto[k]; if (vol.caras[q.i].due === vol.caras[a.i].due || q.x0 < a.x1 + .01 && q.x1 > a.x0 - .01 && q.y0 < a.y1 + .01 && q.y1 > a.y0 - .01) { junto.push(q); faltan.delete(q); } }
+    return { M, caras: junto.map(q => q.i), x0: Math.min(...junto.map(q => q.x0)), x1: Math.max(...junto.map(q => q.x1)), y0: Math.min(...junto.map(q => q.y0)), y1: Math.max(...junto.map(q => q.y1)) };
+  }
+  function piezas(plan, vol) { // cada cara, partida por sus zonas
+    const porZona = (plan.acabados?.zonas || []).map(z => { const c = vol.caras.find(q => supDe(q) === z.sup && estancia(vol, q.reg)?.id === z.est); return c && { z, c, M: marco(plan, c) }; }).filter(Boolean), r = [];
+    vol.caras.forEach((c, i) => {
+      const t = tipo(c); if (!t) { r.push({ i, a0: 0, a1: c.w, b0: 0, b1: c.h, f: null, zona: '' }); return; }
+      let l = [{ i, a0: 0, a1: c.w, b0: 0, b1: c.h, f: base(plan, c, estancia(vol, c.reg)), zona: '' }];
+      for (const { z, c: q, M } of porZona) {
+        if (!coplanar(q, c)) continue; const p = [M.punto(z.x0, z.y0), M.punto(z.x1, z.y1)].map(P => { const d = [0, 1, 2].map(e => P[e] - c.o[e]); return [d[0] * c.U[0] + d[1] * c.U[1] + d[2] * c.U[2], d[0] * c.V[0] + d[1] * c.V[1] + d[2] * c.V[2]]; }), A0 = Math.min(p[0][0], p[1][0]), A1 = Math.max(p[0][0], p[1][0]), B0 = Math.min(p[0][1], p[1][1]), B1 = Math.max(p[0][1], p[1][1]);
+        l = l.flatMap(k => { const a0 = Math.max(k.a0, A0), a1 = Math.min(k.a1, A1), b0 = Math.max(k.b0, B0), b1 = Math.min(k.b1, B1); if (a1 - a0 < .001 || b1 - b0 < .001) return [k]; return [{ ...k, a1: a0 }, { ...k, a0: a1 }, { ...k, a0, a1, b1: b0 }, { ...k, a0, a1, b0: b1 }, { i, a0, a1, b0, b1, f: z.f, zona: z.id }].filter(x => x.a1 - x.a0 >= .001 && x.b1 - x.b0 >= .001); });
+      }
+      r.push(...l);
+    });
+    return r;
+  }
+  function poner(plan, vol, c, zona, alcance, f) { // alcance: esta | estancia | casa
+    const d = datos(plan), e = estancia(vol, c.reg), t = tipo(c), b = d.base; if (!e) return false; if (zona && alcance === 'esta') { const z = d.zonas.find(q => q.id === zona); if (!z) return false; z.f = f; return true; }
+    const pared = k => !/^(suelo|techo|pared)/.test(k), propias = k => t === 'pared' ? pared(k) || k.startsWith('pared') : k.startsWith(t);
+    if (alcance === 'casa') { for (const k of Object.keys(b)) if (propias(k) && !vol.estancias.some(q => q.abierta && k.endsWith(':' + q.id))) delete b[k]; b[t] = f; } else if (alcance === 'estancia' || t !== 'pared') { for (const k of Object.keys(b)) if (propias(k) && k.endsWith(':' + e.id)) delete b[k]; b[t + ':' + e.id] = f; }
+    else for (const i of superficie(plan, vol, c).caras) b[vol.caras[i].due + ':' + e.id] = f;
+    return true;
+  }
+  function nuevaZona(plan, vol, c, { x0, x1, y0, y1 }, f) {
+    const d = datos(plan), id = 'Z' + (1 + Math.max(0, ...d.zonas.map(z => +z.id.slice(1) || 0))), r = v => Math.round(v * 1000) / 1000; d.zonas.push({ id, sup: supDe(c), est: estancia(vol, c.reg).id, x0: r(x0), x1: r(x1), y0: r(y0), y1: r(y1), f }); return id;
+  }
+  return { INICIO, tipo, estancia, base, marco, superficie, piezas, poner, nuevaZona };
+})();
+if (typeof module !== 'undefined') module.exports = Acabados;

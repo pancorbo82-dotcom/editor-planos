@@ -11,4 +11,5 @@ Pruebas: `node --test pruebas/*.test.js`
 
 - `lib/tres.js`: [three.js](https://threejs.org) 0.170.0 y [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) 0.7.8, licencia MIT, empaquetados y minimizados.
 - `lib/vistas/`: panorámicas de [Poly Haven](https://polyhaven.com), dominio público (CC0). Autores en `vistas.js`.
+- `lib/materiales/`: fotografías de suelos y paredes de [Poly Haven](https://polyhaven.com), dominio público (CC0), con los brillos suavizados. Los azulejos, el gres y el mármol blanco están generados para este editor. Lista en `materiales.js`.
 - `lib/madera.webp`: textura «Laminate Floor 02» de [Poly Haven](https://polyhaven.com), dominio público (CC0).

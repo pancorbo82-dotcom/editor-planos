@@ -31,10 +31,10 @@ const Volumen = (() => {
       for (const t of [e.lo - .05, e.hi + .05]) { const p = G.mas(c, e.n, t), r = region(...p); if (r > 1) abiertas.add(r); }
     }
 
-    const cara = (o, U, V, w, h, n, mat, reg = 0) => { // orienta los lados para que U × V siga la normal
+    const cara = (o, U, V, w, h, n, mat, reg = 0, due = '') => { // orienta los lados para que U × V siga la normal
       if (w < .001 || h < .001) return;
       const c = [U[1] * V[2] - U[2] * V[1], U[2] * V[0] - U[0] * V[2], U[0] * V[1] - U[1] * V[0]];
-      caras.push(c[0] * n[0] + c[1] * n[1] + c[2] * n[2] > 0 ? { o, U, V, w, h, n, mat, reg } : { o, U: V, V: U, w: h, h: w, n, mat, reg });
+      caras.push(c[0] * n[0] + c[1] * n[1] + c[2] * n[2] > 0 ? { o, U, V, w, h, n, mat, reg, due } : { o, U: V, V: U, w: h, h: w, n, mat, reg, due });
     };
     // Une celdas iguales en rectángulos lo más grandes posible.
     function juntar(nx, ny, clave, emite) {
@@ -48,6 +48,10 @@ const Volumen = (() => {
       }
     }
 
+    // Dueño de una cara: el muro o bloque y su lado (s+ s- los largos, e+ e- los extremos). Sirve para recordar su pintura.
+    const lados = new Map(); for (const w of plan.muros) { const e = G.eje(w); lados.set(w, [w.id, e.d, e.n]); } for (const b of plan.bloques) { const e = G.ejesBloque(b); lados.set(b, [b.id, e.u, e.v]); }
+    const dueno = (x, a, b) => { const [id, d, n] = lados.get(x), k = a * n[0] + b * n[1]; return id + (Math.abs(k) > .7 ? (k > 0 ? ':s+' : ':s-') : a * d[0] + b * d[1] > 0 ? ':e+' : ':e-'); };
+
     /* Suelos y techos */
     juntar(g.nx, g.ny, (i, j) => { const r = g.reg[j * g.nx + i]; return r === 1 || r === undefined ? '' : String(r); }, (i, j, a, b, k) => {
       const x = g.xs[i], z = g.ys[j], w = g.xs[a] - x, h = g.ys[b] - z, r = +k;
@@ -60,11 +64,11 @@ const Volumen = (() => {
     for (const w of plan.muros) {
       const pol = G.cuerpo(w, plan.muros), z1 = alto(w), mat = w.tipo === 'mampara' ? 'mampara' : BAJOS.includes(w.tipo) ? 'exterior' : 'pared';
       const cortes = G.huecosDe(plan, w.id).map(h => ({ pol: G.polHueco(h, w), ...huecos.get(h.id), h }));
-      (mat !== 'mampara' && recto(pol) ? llenos : sueltos).push({ w, pol, z1, mat, cortes });
+      (mat !== 'mampara' && recto(pol) ? llenos : sueltos).push({ x: w, w, pol, z1, mat, cortes });
     }
     for (const b of plan.bloques) {
       const pol = G.rectBloque(b), mat = b.tipo === 'armario' ? 'armario' : 'pared', z1 = b.tipo === 'armario' ? Math.min(ALTO.armario, H) : H;
-      (recto(pol) ? llenos : sueltos).push({ pol, z1, mat, cortes: [] });
+      (recto(pol) ? llenos : sueltos).push({ x: b, pol, z1, mat, cortes: [] });
     }
     const caja = p => [Math.min(...p.map(q => q[0])), Math.min(...p.map(q => q[1])), Math.max(...p.map(q => q[0])), Math.max(...p.map(q => q[1]))];
     const lineas = l => { l.sort((a, b) => a - b); const r = []; for (const v of l) if (!r.length || v - r[r.length - 1] > .002) r.push(v); return r; };
@@ -72,39 +76,39 @@ const Volumen = (() => {
     for (const s of llenos) { for (const p of [s.pol, ...s.cortes.map(c => c.pol)]) { const c = caja(p); X.push(c[0], c[2]); Y.push(c[1], c[3]); } Z.push(s.z1); for (const c of s.cortes) Z.push(c.z0, c.z1); }
     const xs = lineas(X), ys = lineas(Y), zs = lineas(Z), nx = xs.length - 1, ny = ys.length - 1, nz = zs.length - 1;
     if (nx > 0 && ny > 0) {
-      const MAT = ['', 'pared', 'exterior', 'armario'], V = new Uint8Array(nx * ny * nz), en = (i, j, k) => i < 0 || j < 0 || k < 0 || i >= nx || j >= ny || k >= nz ? 0 : V[(k * ny + j) * nx + i];
+      const V = new Uint16Array(nx * ny * nz), en = (i, j, k) => i < 0 || j < 0 || k < 0 || i >= nx || j >= ny || k >= nz ? 0 : V[(k * ny + j) * nx + i];
       const cx = xs.slice(1).map((v, i) => (v + xs[i]) / 2), cy = ys.slice(1).map((v, i) => (v + ys[i]) / 2), cz = zs.slice(1).map((v, i) => (v + zs[i]) / 2);
       const dentro = (c, x, y) => x > c[0] && x < c[2] && y > c[1] && y < c[3];
-      for (const s of llenos) {
-        const c = caja(s.pol), hs = s.cortes.map(q => ({ c: caja(q.pol), z0: q.z0, z1: q.z1 })), m = MAT.indexOf(s.mat);
+      for (const [num, s] of llenos.entries()) {
+        const c = caja(s.pol), hs = s.cortes.map(q => ({ c: caja(q.pol), z0: q.z0, z1: q.z1 }));
         for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (dentro(c, cx[i], cy[j])) for (let k = 0; k < nz; k++) {
           if (cz[k] > s.z1 || hs.some(h => cz[k] > h.z0 && cz[k] < h.z1 && dentro(h.c, cx[i], cy[j]))) continue;
-          const q = (k * ny + j) * nx + i; if (V[q] !== 1) V[q] = m;
+          const q = (k * ny + j) * nx + i; if (!V[q] || llenos[V[q] - 1].mat !== 'pared') V[q] = num + 1;
         }
       }
       const reg = new Int32Array(nx * ny); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) reg[j * nx + i] = region(cx[i], cy[j]);
       const zona = (i, j) => i < 0 || j < 0 || i >= nx || j >= ny ? 1 : Math.max(0, reg[j * nx + i]);
-      const clave = (a, b, r) => a && !b ? a + '|' + r : '', lee = k => { const [a, r] = k.split('|'); return [r === '1' && MAT[a] === 'pared' ? 'exterior' : MAT[a], +r]; };
+      const clave = (a, b, r) => a && !b ? a + '|' + r : '', lee = (k, a, b) => { const [i, r] = k.split('|'), q = llenos[i - 1]; return [r === '1' && q.mat === 'pared' ? 'exterior' : q.mat, +r, dueno(q.x, a, b)]; };
       for (const s of [-1, 1]) {
-        for (let i = 0; i < nx; i++) juntar(ny, nz, (j, k) => clave(en(i, j, k), en(i + s, j, k), zona(i + s, j)), (j, k, b, c, q) => cara([xs[i + (s > 0)], zs[k], ys[j]], [0, 0, 1], [0, 1, 0], ys[b] - ys[j], zs[c] - zs[k], [s, 0, 0], ...lee(q)));
-        for (let j = 0; j < ny; j++) juntar(nx, nz, (i, k) => clave(en(i, j, k), en(i, j + s, k), zona(i, j + s)), (i, k, a, c, q) => cara([xs[i], zs[k], ys[j + (s > 0)]], [1, 0, 0], [0, 1, 0], xs[a] - xs[i], zs[c] - zs[k], [0, 0, s], ...lee(q)));
-        for (let k = 0; k < nz; k++) if (s > 0 || k) juntar(nx, ny, (i, j) => clave(en(i, j, k), en(i, j, k + s), 0), (i, j, a, b, q) => { const m = lee(q)[0], t = zs[k + (s > 0)]; cara([xs[i], t, ys[j]], [1, 0, 0], [0, 0, 1], xs[a] - xs[i], ys[b] - ys[j], [0, s, 0], s > 0 && t > H - .003 ? 'corte' : m); });
+        for (let i = 0; i < nx; i++) juntar(ny, nz, (j, k) => clave(en(i, j, k), en(i + s, j, k), zona(i + s, j)), (j, k, b, c, q) => cara([xs[i + (s > 0)], zs[k], ys[j]], [0, 0, 1], [0, 1, 0], ys[b] - ys[j], zs[c] - zs[k], [s, 0, 0], ...lee(q, s, 0)));
+        for (let j = 0; j < ny; j++) juntar(nx, nz, (i, k) => clave(en(i, j, k), en(i, j + s, k), zona(i, j + s)), (i, k, a, c, q) => cara([xs[i], zs[k], ys[j + (s > 0)]], [1, 0, 0], [0, 1, 0], xs[a] - xs[i], zs[c] - zs[k], [0, 0, s], ...lee(q, 0, s)));
+        for (let k = 0; k < nz; k++) if (s > 0 || k) juntar(nx, ny, (i, j) => { const q = en(i, j, k); return q && !en(i, j, k + s) ? llenos[q - 1].mat : ''; }, (i, j, a, b, m) => { const t = zs[k + (s > 0)]; cara([xs[i], t, ys[j]], [1, 0, 0], [0, 0, 1], xs[a] - xs[i], ys[b] - ys[j], [0, s, 0], s > 0 && t > H - .003 ? 'corte' : m); });
       }
     }
     /* Muros inclinados y mamparas: prismas partidos por sus huecos */
-    const lado = (p, q, z0, z1, n, mat) => { const L = G.dist(p, q); if (L < .001) return; const u = [(q[0] - p[0]) / L, 0, (q[1] - p[1]) / L], c = [(p[0] + q[0]) / 2 + n[0] * .03, (p[1] + q[1]) / 2 + n[1] * .03], r = Math.max(0, region(...c)); cara([p[0], z0, p[1]], u, [0, 1, 0], L, z1 - z0, [n[0], 0, n[1]], mat === 'pared' && r === 1 ? 'exterior' : mat, r); };
-    function prisma(pol, z0, z1, mat) { // cuadrilátero; tapas aproximadas por su rectángulo
+    const lado = (p, q, z0, z1, n, mat, x) => { const L = G.dist(p, q); if (L < .001) return; const u = [(q[0] - p[0]) / L, 0, (q[1] - p[1]) / L], c = [(p[0] + q[0]) / 2 + n[0] * .03, (p[1] + q[1]) / 2 + n[1] * .03], r = Math.max(0, region(...c)); cara([p[0], z0, p[1]], u, [0, 1, 0], L, z1 - z0, [n[0], 0, n[1]], mat === 'pared' && r === 1 ? 'exterior' : mat, r, dueno(x, ...n)); };
+    function prisma(pol, z0, z1, mat, x) { // cuadrilátero; tapas aproximadas por su rectángulo
       if (z1 - z0 < .003) return;
       const c = [0, 1].map(k => pol.reduce((t, p) => t + p[k], 0) / pol.length);
-      pol.forEach((p, i) => { const q = pol[(i + 1) % pol.length], L = G.dist(p, q) || 1; let n = [(q[1] - p[1]) / L, -(q[0] - p[0]) / L]; if ((p[0] - c[0]) * n[0] + (p[1] - c[1]) * n[1] < 0) n = [-n[0], -n[1]]; lado(p, q, z0, z1, n, mat); });
+      pol.forEach((p, i) => { const q = pol[(i + 1) % pol.length], L = G.dist(p, q) || 1; let n = [(q[1] - p[1]) / L, -(q[0] - p[0]) / L]; if ((p[0] - c[0]) * n[0] + (p[1] - c[1]) * n[1] < 0) n = [-n[0], -n[1]]; lado(p, q, z0, z1, n, mat, x); });
       const [a, b, , d] = pol, w = G.dist(a, b), h = G.dist(a, d); if (w < .001 || h < .001) return;
       const U = [(b[0] - a[0]) / w, 0, (b[1] - a[1]) / w], V = [(d[0] - a[0]) / h, 0, (d[1] - a[1]) / h];
       cara([a[0], z1, a[1]], U, V, w, h, [0, 1, 0], z1 > H - .003 ? 'corte' : mat); if (z0 > .003) cara([a[0], z0, a[1]], U, V, w, h, [0, -1, 0], mat);
     }
-    for (const { w, pol, z1, mat, cortes } of sueltos) {
-      if (!w) { prisma(pol, 0, z1, mat); continue; }
+    for (const { x, w, pol, z1, mat, cortes } of sueltos) {
+      if (!w) { prisma(pol, 0, z1, mat, x); continue; }
       const e = G.eje(w), corte = s => [G.mas(G.mas(w.a, e.d, s), e.n, e.lo), G.mas(G.mas(w.a, e.d, s), e.n, e.hi)]; let [i0, i1] = [pol[0], pol[3]];
-      const pone = (p, a, b) => mat === 'mampara' ? vidrio(w, p, a, b) : prisma(p, a, b, mat);
+      const pone = (p, a, b) => mat === 'mampara' ? vidrio(w, p, a, b) : prisma(p, a, b, mat, x);
       for (const q of cortes.sort((a, b) => a.h.pos - b.h.pos)) { const [a0, a1] = corte(q.h.pos), [b0, b1] = corte(q.h.pos + q.h.ancho); pone([i0, a0, a1, i1], 0, z1); pone([a0, b0, b1, a1], 0, Math.min(q.z0, z1)); pone([a0, b0, b1, a1], q.z1, z1); [i0, i1] = [b0, b1]; }
       pone([i0, pol[1], pol[2], i1], 0, z1);
     }

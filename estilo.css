@@ -63,6 +63,9 @@ dialog::backdrop{background:#0007}dialog p{margin:0 0 16px;white-space:pre-line}
 @media(max-width:700px){#mando3d{gap:5px}#mando3d button{padding:0 9px}#luz.pinta{top:auto;left:12px;right:12px;width:auto;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 54px);max-height:42%}.pintando #mini{display:none}.pintando #andar{bottom:calc(42% + 76px);width:88px;height:88px}}
 @media(min-width:701px){.pintando #nota{left:calc(50% - 170px);max-width:calc(100% - 380px)}}
 @media(min-width:701px) and (min-height:640px){#luz.pinta{max-height:calc(100% - 282px)}}
+#buscar-material{font:inherit;width:100%;min-height:44px;padding:0 12px;border:1px solid #9fb0b8;border-radius:8px;margin:4px 0;background:#fff;color:inherit;box-sizing:border-box}#muestras[hidden]{display:none}
+#tonos{display:flex;gap:6px;overflow-x:auto;margin:4px -16px;padding:4px 16px}#tonos button{flex:none;width:44px;min-height:44px;padding:0;border-radius:50%;border:1px solid #0003}#carta{display:grid;grid-template-columns:repeat(6,1fr);gap:3px;margin:6px 0}#carta button{min-width:0;min-height:44px;padding:0;border:0;border-radius:4px}#tonos button[aria-pressed=true],#carta button[aria-pressed=true]{outline:3px solid #e39a1d;outline-offset:1px}
+#foto-material{max-width:min(600px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;padding:16px}#foto-material h2{font-size:1.05rem;margin:0 0 6px}#foto-material canvas{display:block;border-radius:6px;touch-action:none;margin:8px auto}#foto-datos{display:flex;gap:16px;align-items:center;flex-wrap:wrap}#foto-datos>div{flex:1 1 260px}#muestra-foto{width:150px;height:150px;border:1px solid var(--linea)}
 /* plano */
 .suelo{fill:#fff}.suelo{stroke:#fff;stroke-width:.012}.hueco-suelo{fill:#fff}
 .fachada{fill:#25333c}.separacion{fill:#7a4a2a}.tabique{fill:#55656f}.barandilla{fill:#9fb0b8}

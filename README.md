@@ -11,5 +11,9 @@ Pruebas: `node --test pruebas/*.test.js`
 
 - `lib/tres.js`: [three.js](https://threejs.org) 0.170.0 y [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) 0.7.8, licencia MIT, empaquetados y minimizados.
 - `lib/vistas/`: panorámicas de [Poly Haven](https://polyhaven.com), dominio público (CC0). Autores en `vistas.js`.
-- `lib/materiales/`: fotografías de suelos y paredes de [Poly Haven](https://polyhaven.com), dominio público (CC0), con los brillos suavizados. Los azulejos, el gres y el mármol blanco están generados para este editor. Lista en `materiales.js`.
+- `lib/materiales/`: fotografías de suelos y paredes de [Poly Haven](https://polyhaven.com), dominio público (CC0), con los brillos suavizados. Lista en `materiales.js`.
+  - `ac_…`: [ambientCG](https://ambientcg.com), dominio público (CC0).
+  - `met_…`: papeles y telas históricos del [Museo Metropolitano de Nueva York](https://www.metmuseum.org/about-the-met/policies-and-documents/open-access), Open Access, dominio público (CC0). El número es el de la obra. Están recortados para que se repitan, aclarados y, algunos, con el tono cambiado. El museo no patrocina ni avala este editor.
+  - `pp_…`, `hi_…`, los azulejos, el gres y el mármol blanco: generados para este editor.
+- Carta de colores: calculada por el editor. No contiene referencias de Pantone, RAL ni de ningún fabricante.
 - `lib/madera.webp`: textura «Laminate Floor 02» de [Poly Haven](https://polyhaven.com), dominio público (CC0).

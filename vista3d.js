@@ -101,23 +101,26 @@ void main(){ ivec2 xy=ivec2(gl_FragCoord.xy), lim=textureSize(luz,0); vec4 a=tex
   function iluminar(m) { m.lightMap = v.texLuz; m.lightMapIntensity = Math.PI; if (!m.userData.conLuz) { m.userData.conLuz = true; m.needsUpdate = true; } }
 
   /* ---------- pinturas y suelos ---------- */
-  const lineal = c => [1, 3, 5].map(i => { const x = parseInt(c.slice(i, i + 2), 16) / 255; return x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; }), ficha = f => MATERIALES.find(m => m.id === f.m) || MATERIALES[0];
+  const lineal = c => [1, 3, 5].map(i => { const x = parseInt(c.slice(i, i + 2), 16) / 255; return x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; }), ficha = f => materialDe(v.plan, f.m);
   const colorMedio = f => { const m = ficha(f); return f.c && m.tinte ? lineal(f.c) : m.medio || [.8, .8, .78]; };
+  async function relieveDe(img) { // relieve aproximado de una foto
+    const i = new Image(); await new Promise((ok, no) => { i.onload = ok; i.onerror = no; i.src = img; }); const c = document.createElement('canvas'), w = c.width = Math.max(1, i.width >> 1), h = c.height = Math.max(1, i.height >> 1), x = c.getContext('2d'); x.drawImage(i, 0, 0, w, h); x.putImageData(new ImageData(FotoMaterial.relieve(x.getImageData(0, 0, w, h).data, w, h), w, h), 0, 0); return c.toDataURL('image/png');
+  }
   function textura(nombre, color) { // cada imagen se pide una sola vez
-    if (v.texturas.has(nombre)) return v.texturas.get(nombre); const X = T(), p = new X.TextureLoader().loadAsync(Vista3D.materiales?.[nombre] || 'lib/materiales/' + nombre + '.webp').then(t => { if (color) t.colorSpace = X.SRGBColorSpace; t.wrapS = t.wrapT = X.RepeatWrapping; t.anisotropy = Math.min(8, v?.renderer.capabilities.getMaxAnisotropy() || 1); return t; }); v.texturas.set(nombre, p); return p;
+    if (v.texturas.has(nombre)) return v.texturas.get(nombre); const X = T(), propio = /^mio\d+/.test(nombre) && v.plan.materiales?.find(m => m.id === nombre.replace('-n', '')), p = (propio ? nombre.endsWith('-n') ? relieveDe(propio.img) : Promise.resolve(propio.img) : Promise.resolve(Vista3D.materiales?.[nombre] || (Vista3D.fuente || 'lib/materiales/') + nombre + '.webp')).then(u => new X.TextureLoader().loadAsync(u)).then(t => { if (color) t.colorSpace = X.SRGBColorSpace; t.wrapS = t.wrapT = X.RepeatWrapping; t.anisotropy = Math.min(8, v?.renderer.capabilities.getMaxAnisotropy() || 1); return t; }); v.texturas.set(nombre, p); return p;
   }
   function acabado(f) { // el material que corresponde a un acabado; mientras llegan sus imágenes, su color medio
-    const clave = f.m + (f.c || ''); if (v.acabados.has(clave)) return v.acabados.get(clave); const X = T(), q = ficha(f), liso = q.id === 'pintura', yo = v, m = v.preparar(new X.MeshStandardMaterial({ roughness: liso ? .88 : .6 })), base = liso ? 'painted_plaster_wall' : q.id; m.color.setRGB(...colorMedio(f)); m.userData.texturas = (liso ? ['-n'] : ['', '-n', '-r']).map(s => base + s); m.userData.quieta = true;
+    const clave = f.m + (f.c || ''); if (v.acabados.has(clave)) return v.acabados.get(clave); const X = T(), q = ficha(f), liso = q.id === 'pintura', yo = v, m = v.preparar(new X.MeshStandardMaterial({ roughness: liso ? .88 : .6 })), base = liso ? 'painted_plaster_wall' : q.id; m.color.setRGB(...colorMedio(f)); const fijo = q.brillo !== undefined; m.userData.texturas = liso ? [base + '-n'] : fijo ? [base, (q.relieve || q.id) + '-n'] : ['', '-n', '-r'].map(s => base + s);
     if (v.calculada) iluminar(m); v.acabados.set(clave, m);
-    Promise.all(m.userData.texturas.map((n, i) => textura(n, !i && !liso))).then(l => { if (v !== yo || v.acabados.get(clave) !== m) return; if (liso) { m.normalMap = l[0]; m.normalScale.setScalar(.3); } else { [m.map, m.normalMap, m.roughnessMap] = l; m.roughness = 1; if (f.c && q.tinte) m.color.setRGB(...lineal(f.c).map((x, e) => x / q.medio[e])); else m.color.set('#fff'); } m.needsUpdate = true; pinta(); }).catch(() => { if (v !== yo) return; for (const n of m.userData.texturas) v.texturas.delete(n); if (v.acabados.get(clave) === m) v.acabados.delete(clave); m.userData.texturas = []; v.sinMaterial?.(); });
+    Promise.all(m.userData.texturas.map((n, i) => textura(n, !i && !liso))).then(l => { if (v !== yo || v.acabados.get(clave) !== m) return; if (liso) { m.normalMap = l[0]; m.normalScale.setScalar(.3); } else { [m.map, m.normalMap] = l; m.roughnessMap = l[2] || null; m.roughness = fijo ? q.brillo : 1; if (f.c && q.tinte) m.color.setRGB(...lineal(f.c).map((x, e) => x / q.medio[e])); else m.color.set('#fff'); } m.needsUpdate = true; pinta(); }).catch(() => { if (v !== yo) return; for (const n of m.userData.texturas) v.texturas.delete(n); if (v.acabados.get(clave) === m) v.acabados.delete(clave); m.userData.texturas = []; v.sinMaterial?.(); });
     return m;
   }
   const ESQUINAS = [[0, 0], [1, 0], [1, 1], [0, 1]];
   function malla(lista, { uv, mat }) { // dibuja trozos de caras, con la misma luz que la cara entera
     const X = T(), n = lista.length, pos = new Float32Array(n * 12), nor = new Float32Array(n * 12), u0 = new Float32Array(n * 8), u1 = new Float32Array(n * 8), ind = [], L = v.malla.uv1;
     lista.forEach((q, i) => {
-      const c = v.vol.caras[q.i], z = q.i * 8, suelo = Math.abs(c.n[1]) > .5, t = [c.n[2], -c.n[0]], k = uv ? ficha(q.f).mide : 1;
-      ESQUINAS.forEach(([a, b], j) => { const s = a ? q.a1 + .0005 : q.a0 - .0005, r = b ? q.b1 + .0005 : q.b0 - .0005, p = [0, 1, 2].map(e => c.o[e] + c.U[e] * s + c.V[e] * r), e = i * 4 + j, x = (a ? q.a1 : q.a0) / c.w, y = (b ? q.b1 : q.b0) / c.h; let g = suelo ? [p[0] / k, -p[2] / k] : [(p[0] * t[0] + p[2] * t[1]) / k, p[1] / k]; if (q.f?.g) g = [g[1], -g[0]]; pos.set(p, e * 3); nor.set(c.n, e * 3); u0.set(g, e * 2); u1.set([0, 1].map(w => L[z + w] + (L[z + 2 + w] - L[z + w]) * x + (L[z + 6 + w] - L[z + w]) * y), e * 2); });
+      const c = v.vol.caras[q.i], z = q.i * 8, suelo = Math.abs(c.n[1]) > .5, t = [c.n[2], -c.n[0]], k = [].concat(uv ? ficha(q.f).mide : 1), ex = q.f?.e || 1, kx = k[0] * ex, ky = (k[1] || k[0]) * ex;
+      ESQUINAS.forEach(([a, b], j) => { const s = a ? q.a1 + .0005 : q.a0 - .0005, r = b ? q.b1 + .0005 : q.b0 - .0005, p = [0, 1, 2].map(e => c.o[e] + c.U[e] * s + c.V[e] * r), e = i * 4 + j, x = (a ? q.a1 : q.a0) / c.w, y = (b ? q.b1 : q.b0) / c.h; let g = suelo ? [p[0], -p[2]] : [p[0] * t[0] + p[2] * t[1], p[1]]; if (q.f?.g) g = [g[1], -g[0]]; g = [g[0] / kx, g[1] / ky]; pos.set(p, e * 3); nor.set(c.n, e * 3); u0.set(g, e * 2); u1.set([0, 1].map(w => L[z + w] + (L[z + 2 + w] - L[z + w]) * x + (L[z + 6 + w] - L[z + w]) * y), e * 2); });
       ind.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
     });
     const g = new X.BufferGeometry(); for (const [k, d, w] of [['position', pos, 3], ['normal', nor, 3], ['uv', u0, 2], ['uv1', u1, 2]]) g.setAttribute(k, new X.BufferAttribute(d, w)); g.setIndex(ind); const o = new X.Mesh(g, mat); o.frustumCulled = false; v.escena.add(o); return o;
@@ -127,7 +130,7 @@ void main(){ ivec2 xy=ivec2(gl_FragCoord.xy), lim=textureSize(luz,0); vec4 a=tex
     for (const q of v.piezas) if (q.f) { const k = q.f.m + (q.f.c || ''); if (!g.has(k)) g.set(k, []); g.get(k).push(q); }
     v.pieles = [...g].map(([, l]) => { const m = acabado(l[0].f), o = malla(l, { uv: true, mat: m }); usados.add(m); o.receiveShadow = true; return o; });
     for (const [k, m] of v.acabados) if (!usados.has(m)) { v.acabados.delete(k); v.materiales.splice(v.materiales.indexOf(m), 1); m.dispose(); } // libera lo que ya no se ve
-    const vivas = new Set([...usados].flatMap(m => m.userData.texturas)); for (const [n, p] of v.texturas) if (!vivas.has(n)) { v.texturas.delete(n); p.then(t => t.dispose(), () => {}); }
+    const vivas = new Set([...v.acabados.values()].flatMap(m => m.userData.texturas)); for (const [n, p] of v.texturas) if (!vivas.has(n)) { v.texturas.delete(n); p.then(t => t.dispose(), () => {}); }
     if (v.calculada) { v.faltaReflejo = true; seguir(); } pinta();
   }
   function marcar(elige, punto) { // resalta lo que se va a pintar y, al dividir, la primera esquina

@@ -6,7 +6,7 @@ const Geo = (() => {
   const punto = (u, v) => u[0] * v[0] + u[1] * v[1];
   const dist = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
   const mm = v => Math.round(v * 1000) / 1000;
-  const copia = o => JSON.parse(JSON.stringify(o));
+  const copia = o => { const { materiales, ...r } = o, c = JSON.parse(JSON.stringify(Array.isArray(o) ? o : r)); if (materiales) c.materiales = materiales; return c; }; // las fotos de materiales no cambian: se comparten
 
   function eje(w) {
     const L = dist(w.a, w.b), d = [(w.b[0] - w.a[0]) / L, (w.b[1] - w.a[1]) / L], n = [-d[1], d[0]], t = w.grosor;
@@ -514,7 +514,7 @@ const Geo = (() => {
   }
   /* Pinturas y suelos: base = { 'suelo:E1': acabado, 'M3:s+:E1': acabado… }; zonas = trozos con otro acabado dentro de una superficie */
   function limpiarAcabados(a) {
-    const obj = v => v && typeof v === 'object' && !Array.isArray(v), f = x => { if (!obj(x) || typeof x.m !== 'string' || !/^[a-z0-9_]{1,60}$/.test(x.m)) return null; return { m: x.m, ...(/^#[0-9a-f]{6}$/i.test(x.c) ? { c: x.c.toLowerCase() } : {}), ...(x.g ? { g: 1 } : {}) }; }, r = { base: {}, zonas: [] }, num = v => typeof v === 'number' && isFinite(v) && Math.abs(v) < 1000;
+    const obj = v => v && typeof v === 'object' && !Array.isArray(v), f = x => { if (!obj(x) || typeof x.m !== 'string' || !/^[a-z0-9_]{1,60}$/.test(x.m)) return null; return { m: x.m, ...(/^#[0-9a-f]{6}$/i.test(x.c) ? { c: x.c.toLowerCase() } : {}), ...(x.g ? { g: 1 } : {}), ...(typeof x.e === 'number' && x.e >= .1 && x.e <= 10 && x.e !== 1 ? { e: x.e } : {}) }; }, r = { base: {}, zonas: [] }, num = v => typeof v === 'number' && isFinite(v) && Math.abs(v) < 1000;
     if (!obj(a)) return r; for (const [k, v] of Object.entries(obj(a.base) ? a.base : {}).slice(0, 5000)) { const x = f(v); if (x && /^[\w:+-]{1,80}$/.test(k) && k !== '__proto__') r.base[k] = x; }
     for (const z of Array.isArray(a.zonas) ? a.zonas.slice(0, 1000) : []) { const x = f(z?.f); if (x && typeof z.id === 'string' && /^\w{1,20}$/.test(z.id) && /^[\w:+-]{1,80}$/.test(z.sup) && typeof z.est === 'string' && [z.x0, z.x1, z.y0, z.y1].every(num) && z.x1 > z.x0 && z.y1 > z.y0) r.zonas.push({ id: z.id, sup: z.sup, est: z.est.slice(0, 40), x0: z.x0, x1: z.x1, y0: z.y0, y1: z.y1, f: x }); }
     return r;
@@ -536,6 +536,7 @@ const Geo = (() => {
     p.nombre = texto(p.nombre) || 'Plano sin nombre'; delete p.suelos;
     if (!(num(p.alturaTecho) && p.alturaTecho > 1)) p.alturaTecho = 2.5;
     if (p.acabados !== undefined) p.acabados = limpiarAcabados(p.acabados);
+    if (p.materiales !== undefined) { const nn = (v, a, b) => typeof v === 'number' && v >= a && v <= b, vistos = new Set(); p.materiales = (Array.isArray(p.materiales) ? p.materiales : []).slice(0, 60).filter(m => m && typeof m.id === 'string' && /^mio\d{1,6}$/.test(m.id) && !vistos.has(m.id) && vistos.add(m.id) && typeof m.img === 'string' && m.img.length < 4e6 && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(m.img) && Array.isArray(m.mide) && m.mide.length === 2 && m.mide.every(v => nn(v, .01, 30))).map(m => ({ id: m.id, nombre: String(m.nombre || 'Mi material').slice(0, 40), mide: [...m.mide], brillo: nn(m.brillo, 0, 1) ? m.brillo : .5, medio: Array.isArray(m.medio) && m.medio.length === 3 && m.medio.every(v => nn(v, 0, 1)) ? [...m.medio] : [.5, .5, .5], img: m.img })); if (!p.materiales.length) delete p.materiales; }
     if (p.exterior !== undefined) { // orientación, vista y sol de la vista en 3D
       const x = p.exterior || {}, g = (v, d) => num(v) ? ((v % 360) + 360) % 360 : d; p.exterior = { vista: typeof x.vista === 'string' && /^[a-z0-9_]{0,60}$/.test(x.vista) ? x.vista : '', norte: g(x.norte, 0), giro: g(x.giro, 0), sol: g(x.sol, 215), altura: num(x.altura) ? Math.min(80, Math.max(0, x.altura)) : 38, lamparas: x.lamparas !== false };
     }

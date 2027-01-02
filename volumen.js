@@ -31,10 +31,12 @@ const Volumen = (() => {
       for (const t of [e.lo - .05, e.hi + .05]) { const p = G.mas(c, e.n, t), r = region(...p); if (r > 1) abiertas.add(r); }
     }
 
-    const cara = (o, U, V, w, h, n, mat, reg = 0, due = '') => { // orienta los lados para que U × V siga la normal
+    // Carpintería: a qué puerta, ventana o armario pertenece cada cara, y por qué lado (s+ s-) se ve. veta: pieza tumbada.
+    let el = null; const dueArm = (mat, x) => mat === 'armario' ? x.id + ':t' : '';
+    const cara = (o, U, V, w, h, n, mat, reg = 0, due = '', lado = '', veta = 0) => { // orienta los lados para que U × V siga la normal
       if (w < .001 || h < .001) return;
       const c = [U[1] * V[2] - U[2] * V[1], U[2] * V[0] - U[0] * V[2], U[0] * V[1] - U[1] * V[0]];
-      caras.push(c[0] * n[0] + c[1] * n[1] + c[2] * n[2] > 0 ? { o, U, V, w, h, n, mat, reg, due } : { o, U: V, V: U, w: h, h: w, n, mat, reg, due });
+      const q = c[0] * n[0] + c[1] * n[1] + c[2] * n[2] > 0 ? { o, U, V, w, h, n, mat, reg, due } : { o, U: V, V: U, w: h, h: w, n, mat, reg, due }; if (el) Object.assign(q, el, { lado, veta }); else if (mat === 'armario' && due) Object.assign(q, { el: due.split(':')[0], cat: 'armario', lado: '', veta: 0 }); caras.push(q);
     };
     // Une celdas iguales en rectángulos lo más grandes posible.
     function juntar(nx, ny, clave, emite) {
@@ -92,7 +94,7 @@ const Volumen = (() => {
       for (const s of [-1, 1]) {
         for (let i = 0; i < nx; i++) juntar(ny, nz, (j, k) => clave(en(i, j, k), en(i + s, j, k), zona(i + s, j)), (j, k, b, c, q) => cara([xs[i + (s > 0)], zs[k], ys[j]], [0, 0, 1], [0, 1, 0], ys[b] - ys[j], zs[c] - zs[k], [s, 0, 0], ...lee(q, s, 0)));
         for (let j = 0; j < ny; j++) juntar(nx, nz, (i, k) => clave(en(i, j, k), en(i, j + s, k), zona(i, j + s)), (i, k, a, c, q) => cara([xs[i], zs[k], ys[j + (s > 0)]], [1, 0, 0], [0, 1, 0], xs[a] - xs[i], zs[c] - zs[k], [0, 0, s], ...lee(q, 0, s)));
-        for (let k = 0; k < nz; k++) if (s > 0 || k) juntar(nx, ny, (i, j) => { const q = en(i, j, k); return q && !en(i, j, k + s) ? llenos[q - 1].mat : ''; }, (i, j, a, b, m) => { const t = zs[k + (s > 0)]; cara([xs[i], t, ys[j]], [1, 0, 0], [0, 0, 1], xs[a] - xs[i], ys[b] - ys[j], [0, s, 0], s > 0 && t > H - .003 ? 'corte' : m); });
+        for (let k = 0; k < nz; k++) if (s > 0 || k) juntar(nx, ny, (i, j) => { const q = en(i, j, k); if (!q || en(i, j, k + s)) return ''; const z = llenos[q - 1]; return z.mat + '|' + dueArm(z.mat, z.x); }, (i, j, a, b, q) => { const t = zs[k + (s > 0)], [m, due] = q.split('|'); cara([xs[i], t, ys[j]], [1, 0, 0], [0, 0, 1], xs[a] - xs[i], ys[b] - ys[j], [0, s, 0], s > 0 && t > H - .003 ? 'corte' : m, 0, due); });
       }
     }
     /* Muros inclinados y mamparas: prismas partidos por sus huecos */
@@ -103,7 +105,7 @@ const Volumen = (() => {
       pol.forEach((p, i) => { const q = pol[(i + 1) % pol.length], L = G.dist(p, q) || 1; let n = [(q[1] - p[1]) / L, -(q[0] - p[0]) / L]; if ((p[0] - c[0]) * n[0] + (p[1] - c[1]) * n[1] < 0) n = [-n[0], -n[1]]; lado(p, q, z0, z1, n, mat, x); });
       const [a, b, , d] = pol, w = G.dist(a, b), h = G.dist(a, d); if (w < .001 || h < .001) return;
       const U = [(b[0] - a[0]) / w, 0, (b[1] - a[1]) / w], V = [(d[0] - a[0]) / h, 0, (d[1] - a[1]) / h];
-      cara([a[0], z1, a[1]], U, V, w, h, [0, 1, 0], z1 > H - .003 ? 'corte' : mat); if (z0 > .003) cara([a[0], z0, a[1]], U, V, w, h, [0, -1, 0], mat);
+      cara([a[0], z1, a[1]], U, V, w, h, [0, 1, 0], z1 > H - .003 ? 'corte' : mat, 0, dueArm(mat, x)); if (z0 > .003) cara([a[0], z0, a[1]], U, V, w, h, [0, -1, 0], mat, 0, dueArm(mat, x));
     }
     for (const { x, w, pol, z1, mat, cortes } of sueltos) {
       if (!w) { prisma(pol, 0, z1, mat, x); continue; }
@@ -115,51 +117,59 @@ const Volumen = (() => {
     function vidrio(w, p, z0, z1) { if (z1 - z0 < .01) return; const a = [(p[0][0] + p[3][0]) / 2, (p[0][1] + p[3][1]) / 2], b = [(p[1][0] + p[2][0]) / 2, (p[1][1] + p[2][1]) / 2], L = G.dist(a, b); if (L > .01) vidrios.push({ o: [a[0], z0, a[1]], U: [(b[0] - a[0]) / L, 0, (b[1] - a[1]) / L], w: L, h: z1 - z0 }); }
 
     /* Carpintería: hojas y marcos de puertas, ventanas y armarios */
-    const pieza = (o, d, n, s0, s1, t0, t1, z0, z1, mat) => { // caja en los ejes d (largo) y n (grueso)
+    const pieza = (o, d, n, s0, s1, t0, t1, z0, z1, mat, signo = 1, frente = 0) => { // caja en los ejes d (largo) y n (grueso); signo: qué lado es el s+
       const e = (s, t) => [o[0] + d[0] * s + n[0] * t, o[1] + d[1] * s + n[1] * t], D = [d[0], 0, d[1]], N = [n[0], 0, n[1]], P = (s, t, z) => { const q = e(s, t); return [q[0], z, q[1]]; }, L = s1 - s0, T = t1 - t0, A = z1 - z0;
-      if (L < .002 || T < .002 || A < .002) return; const Y = [0, 1, 0], no = v => v.map(x => -x);
-      cara(P(s0, t0, z0), D, Y, L, A, no(N), mat); cara(P(s0, t1, z0), D, Y, L, A, N, mat); cara(P(s0, t0, z0), N, Y, T, A, no(D), mat); cara(P(s1, t0, z0), N, Y, T, A, D, mat);
+      if (L < .002 || T < .002 || A < .002) return; const Y = [0, 1, 0], no = v => v.map(x => -x), veta = L > A ? 1 : 0, mas = signo > 0 ? 's+' : 's-', menos = signo > 0 ? 's-' : 's+', w = signo ? [mas, menos] : ['', ''];
+      const k = caras.length; cara(P(s0, t0, z0), D, Y, L, A, no(N), mat, 0, '', w[1], veta); cara(P(s0, t1, z0), D, Y, L, A, N, mat, 0, '', w[0], veta); if (frente) for (let i = k; i < caras.length; i++) caras[i].frente = 1; // admite modelo con relieve
+      cara(P(s0, t0, z0), N, Y, T, A, no(D), mat); cara(P(s1, t0, z0), N, Y, T, A, D, mat);
       cara(P(s0, t0, z1), D, N, L, T, Y, mat); if (z0 > .003) cara(P(s0, t0, z0), D, N, L, T, no(Y), mat);
     };
-    function hoja(o, d, n, L, z0, z1, mat, cristal, tirador = 1) { // hoja desde o hacia d, con su grueso repartido en n
+    function hoja(o, d, n, L, z0, z1, mat, cristal, tirador = 1, signo = 1) { // hoja desde o hacia d, con su grueso repartido en n
       const T = .02;
-      if (!cristal) { pieza(o, d, n, 0, L, -T, T, z0, z1, mat); if (tirador && z1 - z0 > 1.5) for (const s of [-1, 1]) pieza(o, d, n, L - .17, L - .05, s > 0 ? T : -T - .045, s > 0 ? T + .045 : -T, 1.0, 1.022, 'metal'); return; }
-      const m = Math.min(.07, L / 5); pieza(o, d, n, 0, m, -T, T, z0, z1, mat); pieza(o, d, n, L - m, L, -T, T, z0, z1, mat); pieza(o, d, n, m, L - m, -T, T, z0, z0 + m, mat); pieza(o, d, n, m, L - m, -T, T, z1 - m, z1, mat);
-      const a = G.mas(o, d, m); vidrios.push({ o: [a[0], z0 + m, a[1]], U: [d[0], 0, d[1]], w: L - 2 * m, h: z1 - z0 - 2 * m });
+      if (!cristal) { pieza(o, d, n, 0, L, -T, T, z0, z1, mat, signo, 1); if (tirador && z1 - z0 > 1.5) for (const s of [-1, 1]) pieza(o, d, n, L - .17, L - .05, s > 0 ? T : -T - .045, s > 0 ? T + .045 : -T, 1.0, 1.022, 'metal'); return; }
+      const m = Math.min(.07, L / 5); pieza(o, d, n, 0, m, -T, T, z0, z1, mat, signo); pieza(o, d, n, L - m, L, -T, T, z0, z1, mat, signo); pieza(o, d, n, m, L - m, -T, T, z0, z0 + m, mat, signo); pieza(o, d, n, m, L - m, -T, T, z1 - m, z1, mat, signo);
+      const a = G.mas(o, d, m); vidrios.push({ o: [a[0], z0 + m, a[1]], U: [d[0], 0, d[1]], w: L - 2 * m, h: z1 - z0 - 2 * m, el: el?.el });
     }
+    const elementos = new Map(), ve = l => [...new Set(l.map(p => region(...p)).filter(r => r > 1))], perp = u => [-u[1], u[0]];
     for (const h of plan.huecos) {
       const w = plan.muros.find(q => q.id === h.muro); if (!w || h.tipo === 'paso') continue;
       const { d, n, lo, hi } = G.eje(w), { z0, z1 } = huecos.get(h.id), o = G.mas(w.a, d, h.pos), A = h.ancho, c = (lo + hi) / 2, men = [-d[0], -d[1]];
-      if (h.tipo === 'frente') { const N = Math.max(1, Math.round(A / .5)), l = A / N, p = G.mas(o, n, c); for (let i = 0; i < N; i++) pieza(p, d, n, i * l + .002, (i + 1) * l - .002, -.012, .012, .01, z1 - .004, 'armario'); continue; }
+      const medio = G.mas(o, d, A / 2), regs = ve([G.mas(medio, n, lo - .05), G.mas(medio, n, hi + .05)]), anota = (...cats) => { elementos.set(h.id, { cats, regs, tipo: h.tipo, nombre: h.nombre || '' }); el = { el: h.id, cat: cats[0] }; };
+      if (h.tipo === 'frente') { anota('armario'); const N = Math.max(1, Math.round(A / .5)), l = A / N, p = G.mas(o, n, c); for (let i = 0; i < N; i++) pieza(p, d, n, i * l + .002, (i + 1) * l - .002, -.012, .012, .01, z1 - .004, 'armario', 0, 1); el = null; continue; }
       const cristal = h.tipo === 'ventana' || G.CRISTAL.includes(h.material), metalico = ['aluminio', 'pvc'].includes(h.material) || h.tipo === 'ventana' && h.material !== 'madera';
       const mat = h.material === 'aluminio' ? 'aluminio' : metalico ? 'pvc' : 'puerta', f = h.tipo === 'ventana' ? .05 : .035, g0 = h.tipo === 'ventana' ? c - .035 : lo - .008, g1 = h.tipo === 'ventana' ? c + .035 : hi + .008;
+      if (h.tipo === 'ventana' || metalico) anota('ventana'); else { anota('puerta', 'marco'); el.cat = 'marco'; }
       pieza(o, d, n, 0, f, g0, g1, z0, z1, mat); pieza(o, d, n, A - f, A, g0, g1, z0, z1, mat); pieza(o, d, n, f, A - f, g0, g1, z1 - f, z1, mat); if (h.tipo === 'ventana') pieza(o, d, n, f, A - f, g0, g1, z0, z0 + f, mat);
+      if (el.cat === 'marco') el = { el: h.id, cat: 'puerta' };
       const L = A - 2 * f, a = G.mas(o, d, f), y0 = h.tipo === 'ventana' ? z0 + f : .008, y1 = z1 - f, N = h.hojas;
       const cerrada = h.tipo === 'ventana' || h.apertura === 'fija' || h.material === 'blindada' || metalico;
       if (cerrada) { const corre = h.apertura === 'corredera' && N > 1, l = L / N; for (let i = 0; i < N; i++) hoja(G.mas(G.mas(a, d, i * l), n, c + (corre ? (i % 2 ? .022 : -.022) : 0)), d, n, l, y0, y1, mat, cristal, h.tipo === 'puerta'); continue; }
       const cara0 = (h.lado > 0 ? hi : lo), s = h.lado, nn = [n[0] * s, n[1] * s], corte = h.desigual ? (h.bisagra === 'a' ? 2 / 3 : 1 / 3) * L : L / 2, partes = N === 2 && !['plegable'].includes(h.apertura) ? [[0, corte, 'a'], [corte, L, 'b']] : [[0, L, h.bisagra]];
       if (h.apertura === 'plegable') {
         const l = L / N, lados = N === 4 ? [[0, 1, 2], [L, -1, 2]] : [h.bisagra === 'a' ? [0, 1, N] : [L, -1, N]];
-        for (const [x, q, k] of lados) for (let i = 0; i < k; i++) { const p = G.mas(G.mas(a, d, x + q * l * .3 * i), nn, Math.abs(cara0) + (i % 2 ? l * .954 : 0)), u = [d[0] * q * .3 + nn[0] * (i % 2 ? -.954 : .954), d[1] * q * .3 + nn[1] * (i % 2 ? -.954 : .954)]; hoja(p, u, [-u[1], u[0]], l, y0, y1, mat, cristal, 0); }
+        for (const [x, q, k] of lados) for (let i = 0; i < k; i++) { const sg = q * (perp(d)[0] * n[0] + perp(d)[1] * n[1]), p = G.mas(G.mas(a, d, x + q * l * .3 * i), nn, Math.abs(cara0) + (i % 2 ? l * .954 : 0)), u = [d[0] * q * .3 + nn[0] * (i % 2 ? -.954 : .954), d[1] * q * .3 + nn[1] * (i % 2 ? -.954 : .954)]; hoja(p, u, perp(u), l, y0, y1, mat, cristal, 0, sg); }
         continue;
       }
       for (const [x0, x1, b] of partes) {
         const l = x1 - x0, ini = b === 'a' ? x0 : x1, fuera = b === 'a' ? men : d, dentroD = b === 'a' ? d : men;
         if (h.apertura === 'corredera') hoja(G.mas(G.mas(a, d, ini), n, cara0 + s * .035), fuera, n, l, y0, y1, mat, cristal);
         else if (h.apertura === 'empotrada') pieza(G.mas(a, n, c), d, n, b === 'a' ? x0 : x1 - .07, b === 'a' ? x0 + .07 : x1, -.018, .018, y0, y1, mat);
-        else if (h.apertura === 'acordeon') { const p = G.mas(a, d, ini); for (let i = 0; i < 7; i++) pieza(G.mas(p, dentroD, .02 + i * l * .035), n, dentroD, c - .055, c + .055, -.006, .006, y0, y1, mat); }
-        else if (h.apertura === 'pivotante') { const e = l * .15, p = G.mas(G.mas(a, d, b === 'a' ? x0 + e : x1 - e), n, c - s * e); hoja(p, nn, dentroD, l, y0, y1, mat, cristal); }
-        else { const giro = 85 * Math.PI / 180, u = [dentroD[0] * Math.cos(giro) + nn[0] * Math.sin(giro), dentroD[1] * Math.cos(giro) + nn[1] * Math.sin(giro)]; hoja(G.mas(G.mas(a, d, ini), nn, h.apertura === 'vaiven' ? c * s : s * cara0), u, [-u[1], u[0]], l, y0, y1, mat, cristal); }
+        else if (h.apertura === 'acordeon') { const p = G.mas(a, d, ini); for (let i = 0; i < 7; i++) pieza(G.mas(p, dentroD, .02 + i * l * .035), n, dentroD, c - .055, c + .055, -.006, .006, y0, y1, mat, 0); }
+        else if (h.apertura === 'pivotante') { const e = l * .15, p = G.mas(G.mas(a, d, b === 'a' ? x0 + e : x1 - e), n, c - s * e); hoja(p, nn, dentroD, l, y0, y1, mat, cristal, 1, -s); }
+        else { const giro = 85 * Math.PI / 180, u = [dentroD[0] * Math.cos(giro) + nn[0] * Math.sin(giro), dentroD[1] * Math.cos(giro) + nn[1] * Math.sin(giro)]; hoja(G.mas(G.mas(a, d, ini), nn, h.apertura === 'vaiven' ? c * s : s * cara0), u, perp(u), l, y0, y1, mat, cristal, 1, perp(dentroD)[0] * n[0] + perp(dentroD)[1] * n[1]); }
       }
     }
+    el = null;
     for (const b of plan.bloques) if (b.tipo === 'armario') { // hojas marcadas en el frente
-      const { c, u, v } = G.ejesBloque(b), N = Math.max(1, Math.round(b.ancho / .5)), l = b.ancho / N, p = G.mas(G.mas(c, u, -b.ancho / 2), v, b.fondo / 2), z = Math.min(ALTO.armario, H);
-      for (let i = 0; i < N; i++) pieza(p, u, v, i * l + .002, (i + 1) * l - .002, 0, .02, .06, z - .02, 'armario');
+      const { c, u, v } = G.ejesBloque(b), N = Math.max(1, Math.round(b.ancho / .5)), l = b.ancho / N, p = G.mas(G.mas(c, u, -b.ancho / 2), v, b.fondo / 2), z = Math.min(ALTO.armario, H), a = b.ancho / 2 + .05, k = b.fondo / 2 + .05;
+      elementos.set(b.id, { cats: ['armario'], regs: ve([G.mas(c, v, k), G.mas(c, v, -k), G.mas(c, u, a), G.mas(c, u, -a)]), tipo: 'armario', nombre: b.nombre || '' }); el = { el: b.id, cat: 'armario' };
+      for (let i = 0; i < N; i++) pieza(p, u, v, i * l + .002, (i + 1) * l - .002, 0, .02, .06, z - .02, 'armario', 0, 1);
     }
+    el = null;
 
     const estancias = plan.estancias.map(r => { const c = G.recinto(g, r.centro); return { id: r.id, nombre: r.nombre, centro: r.centro, reg: c?.n || 0, area: c?.area || 0, abierta: abiertas.has(c?.n) }; });
     const todo = plan.muros.flatMap(w => [w.a, w.b]).concat(plan.bloques.flatMap(G.rectBloque)), c = todo.length ? caja(todo) : [0, 0, 1, 1];
-    return { caras, vidrios, estancias, H, caja: c, supuestas, abiertas, region, vacio: !todo.length };
+    return { caras, vidrios, elementos, estancias, H, caja: c, supuestas, abiertas, region, vacio: !todo.length };
   }
   return { crear, alturas, ALTO };
 })();

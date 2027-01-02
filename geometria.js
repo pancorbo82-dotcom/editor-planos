@@ -517,14 +517,15 @@ const Geo = (() => {
     const obj = v => v && typeof v === 'object' && !Array.isArray(v), f = x => { if (!obj(x) || typeof x.m !== 'string' || !/^[a-z0-9_]{1,60}$/.test(x.m)) return null; return { m: x.m, ...(/^#[0-9a-f]{6}$/i.test(x.c) ? { c: x.c.toLowerCase() } : {}), ...(x.g ? { g: 1 } : {}), ...(typeof x.e === 'number' && x.e >= .1 && x.e <= 10 && x.e !== 1 ? { e: x.e } : {}) }; }, r = { base: {}, zonas: [] }, num = v => typeof v === 'number' && isFinite(v) && Math.abs(v) < 1000;
     if (!obj(a)) return r; for (const [k, v] of Object.entries(obj(a.base) ? a.base : {}).slice(0, 5000)) { const x = f(v); if (x && /^[\w:+-]{1,80}$/.test(k) && k !== '__proto__') r.base[k] = x; }
     for (const z of Array.isArray(a.zonas) ? a.zonas.slice(0, 1000) : []) { const x = f(z?.f); if (x && typeof z.id === 'string' && /^\w{1,20}$/.test(z.id) && /^[\w:+-]{1,80}$/.test(z.sup) && typeof z.est === 'string' && [z.x0, z.x1, z.y0, z.y1].every(num) && z.x1 > z.x0 && z.y1 > z.y0) r.zonas.push({ id: z.id, sup: z.sup, est: z.est.slice(0, 40), x0: z.x0, x1: z.x1, y0: z.y0, y1: z.y1, f: x }); }
+    const F = obj(a.formas) ? Object.entries(a.formas).slice(0, 5000).filter(([k, v]) => typeof v === 'string' && /^[a-z0-9]{1,20}$/.test(v) && /^[\w:+-]{1,80}$/.test(k) && k !== '__proto__') : []; if (F.length) r.formas = Object.fromEntries(F);
     return r;
   }
   function heredar(p, de, a) { // al partir un muro, el trozo nuevo conserva su pintura
     for (const k of Object.keys(p.acabados?.base || {})) if (k.startsWith(de + ':')) p.acabados.base[a + k.slice(de.length)] = { ...p.acabados.base[k] };
   }
   function olvidar(p) { // quita lo que era de muros, bloques o estancias que ya no existen
-    if (!p.acabados) return p; const ids = new Set([...p.muros, ...p.bloques, ...p.estancias].map(e => e.id)), vive = s => s.split(':').every(x => /^(suelo|techo|pared|[se][+-])$/.test(x) || ids.has(x));
-    for (const k of Object.keys(p.acabados.base)) if (!vive(k)) delete p.acabados.base[k]; p.acabados.zonas = p.acabados.zonas.filter(z => ids.has(z.est) && vive(z.sup)); return p;
+    if (!p.acabados) return p; const ids = new Set([...p.muros, ...p.bloques, ...p.estancias, ...p.huecos].map(e => e.id)), vive = s => s.split(':').every(x => /^(suelo|techo|pared|puerta|marco|ventana|armario|[se][+-])$/.test(x) || ids.has(x));
+    for (const k of Object.keys(p.acabados.base)) if (!vive(k)) delete p.acabados.base[k]; for (const k of Object.keys(p.acabados.formas || {})) if (!vive(k)) delete p.acabados.formas[k]; p.acabados.zonas = p.acabados.zonas.filter(z => ids.has(z.est) && vive(z.sup)); return p;
   }
   const CARGAS = ['sin confirmar', 'de carga', 'no de carga'];
   function validar(p) {

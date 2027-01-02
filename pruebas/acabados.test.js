@@ -18,3 +18,29 @@ test('mover un muro conserva su pintura; partirlo también; borrarlo la olvida',
   const b = G.copia(p); b.muros.shift(); G.olvidar(b); ok.deepEqual(b.acabados.base, {});
 });
 test('un archivo con acabados dañados se limpia', () => { const p = plan(); p.acabados = { base: { a: 1, 'pared:R1': { m: 'x y' }, suelo: { m: 'marble_01', c: 'rojo', g: 3 } }, zonas: [{ id: 'Z1' }, null] }; ok.deepEqual(G.validar(p).acabados, { base: { suelo: { m: 'marble_01', g: 1 } }, zonas: [] }); });
+
+/* Dos estancias con una puerta entre ellas, una ventana y un armario */
+const casa = (mas = {}) => { const p = plan(), h = (id, tipo, muro, pos, ancho, x = {}) => ({ id, tipo, nombre: '', muro, pos, ancho, alto: null, antepecho: null, ...x }); return G.validar({ ...p, huecos: [h('H1', 'puerta', 'W5', 1, .8, mas), h('H2', 'ventana', 'W0', 1, 1.2), h('H3', 'puerta', 'W1', 1, .8)], bloques: [{ id: 'B1', tipo: 'armario', nombre: '', x: 6, y: 2.65, ancho: 1.5, fondo: .6, giro: 0 }] }); };
+const de = (v, el, cat, lado) => v.caras.find(c => c.el === el && c.cat === cat && (!lado || c.lado === lado)), pinta = (p, v, f) => new Set(A.piezas(p, v).filter(x => x.f?.c === f.c && x.f.m === f.m).map(x => v.caras[x.i].el + ':' + v.caras[x.i].cat + ':' + v.caras[x.i].lado)), L1 = { m: 'lacado', c: '#123456' }, L2 = { m: 'lacado', c: '#654321' };
+test('puertas, marcos, ventanas y armarios se pintan por separado', () => {
+  const p = casa(), v = V.crear(p), c = de(v, 'H1', 'puerta', 's+'); ok.deepEqual([...v.elementos.keys()].sort(), ['B1', 'H1', 'H2', 'H3']); ok.equal(v.elementos.get('H1').regs.length, 2); ok.equal(v.elementos.get('H2').regs.length, 1);
+  A.poner(p, v, c, '', 'esta', L1); ok.deepEqual([...pinta(p, v, L1)].map(x => x.slice(0, 9)).filter((x, i, a) => a.indexOf(x) === i), ['H1:puerta']); A.poner(p, v, c, '', 'esta', L2, { cats: ['puerta', 'marco'] }); ok.ok(pinta(p, v, L2).has('H1:marco:s+')); ok.equal(pinta(p, v, L1).size, 0);
+  A.poner(p, v, de(v, 'B1', 'armario'), '', 'esta', L1); ok.ok([...pinta(p, v, L1)].every(x => x.startsWith('B1:armario'))); ok.ok(v.caras.filter(k => k.mat === 'armario').every(k => k.el === 'B1'));
+  A.poner(p, v, de(v, 'H2', 'ventana'), '', 'casa', { m: 'lacado', c: '#0000ff' }); ok.equal(p.acabados.base.ventana.c, '#0000ff'); ok.ok(v.caras.filter(k => k.mat === 'metal').every(k => !A.tipo(k)));
+});
+test('un solo lado, toda la estancia y toda la vivienda', () => {
+  const p = casa(), v = V.crear(p), c = de(v, 'H1', 'puerta', 's+'), o = { cats: ['puerta', 'marco'] }; A.poner(p, v, c, '', 'cara', L1, o); ok.deepEqual([...pinta(p, v, L1)].sort(), ['H1:marco:s+', 'H1:puerta:s+']);
+  const r2 = v.elementos.get('H3').regs[0]; A.poner(p, v, c, '', 'estancia', L2, { ...o, reg: r2 }); ok.deepEqual(new Set([...pinta(p, v, L2)].map(x => x.slice(0, 2))), new Set(['H1', 'H3'])); ok.equal(pinta(p, v, L1).size, 0);
+  const pared = cara(v, todo(v)[0], [0, 0, 1]); A.poner(p, v, pared, '', 'casa', P); ok.ok(p.acabados.base['H1:puerta']); A.poner(p, v, c, '', 'casa', L1, o); ok.deepEqual(Object.keys(p.acabados.base).sort(), ['marco', 'pared', 'puerta']);
+});
+test('el lado pintado es el mismo se abra como se abra la puerta', () => { // cerrada, el lado s+ mira a la normal del muro; abierta, gira con la hoja
+  const cerrada = casa({ material: 'blindada' }), vc = V.crear(cerrada), n = de(vc, 'H1', 'puerta', 's+').n, N = G.eje(cerrada.muros[5]).n; cerca(n[0] * N[0] + n[2] * N[1], 1);
+  for (const bisagra of ['a', 'b']) for (const lado of [1, -1]) { const p = casa({ apertura: 'abatible', bisagra, lado }), v = V.crear(p), e = G.eje(p.muros[5]), h = de(v, 'H1', 'puerta', 's+'), k = h.n[0] * e.d[0] + h.n[2] * e.d[1]; // abierta hacia «lado»: la cara de ese lado queda mirando a la bisagra
+    cerca(k, lado * (bisagra === 'a' ? -1 : 1) * Math.sin(85 * Math.PI / 180)); }
+});
+test('al borrar una puerta se olvida su pintura; al guardar se conserva', () => { const p = casa(), v = V.crear(p); A.poner(p, v, de(v, 'H1', 'puerta'), '', 'esta', L1); ok.deepEqual(G.olvidar(G.validar(JSON.parse(JSON.stringify(p)))).acabados.base, { 'H1:puerta': L1 }); p.huecos.shift(); G.olvidar(p); ok.deepEqual(p.acabados.base, {}); });
+test('los modelos de puerta cubren la hoja entera y miran hacia fuera', () => { const F = require('../formas.js'); for (const [id] of F.LISTA) for (const [w, h] of [[.76, 2], [.38, 2], [.498, 2.32], [.2, 2], [1.1, .6]]) { const c = F.caras(id, w, h); if (id === 'lisa') { ok.equal(c, null); continue; } let a = 0; for (const q of c) { let s = 0; q.p.forEach((u, i) => { const v = q.p[(i + 1) % 4]; s += u[0] * v[1] - v[0] * u[1]; }); a += s / 2; ok.ok(q.n[2] > -1e-6 && q.p.every(x => x.every(isFinite) && x[2] >= 0 && x[2] < .02), id); } cerca(a, w * h, .002); } });
+test('el modelo se guarda aparte del color y respeta su alcance', () => {
+  const p = casa(), v = V.crear(p), c = de(v, 'H1', 'puerta', 's+'), con = () => new Set(A.piezas(p, v).filter(x => x.forma).map(x => v.caras[x.i].el + v.caras[x.i].lado + x.forma)); A.ponerForma(p, v, c, 'esta', 'plafon2', {}); ok.deepEqual([...con()].sort(), ['H1s+plafon2', 'H1s-plafon2']); A.poner(p, v, c, '', 'casa', L1); ok.equal(con().size, 2);
+  A.ponerForma(p, v, c, 'cara', 'lisa', {}); ok.deepEqual([...con()], ['H1s-plafon2']); A.ponerForma(p, v, c, 'casa', 'lamas', {}); ok.equal(con().size, 4); const q = G.validar(JSON.parse(JSON.stringify(p))); ok.deepEqual(q.acabados.formas, { puerta: 'lamas' }); ok.equal(G.validar({ ...p, acabados: { base: {}, zonas: [], formas: { a: 3, 'H1:puerta': '<b>' } } }).acabados.formas, undefined); A.ponerForma(p, v, de(v, 'B1', 'armario'), 'esta', 'listones', {}); p.bloques = []; ok.deepEqual(G.olvidar(p).acabados.formas, { puerta: 'lamas' });
+});

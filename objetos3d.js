@@ -93,7 +93,7 @@ const Objetos3D = (() => {
     obj = typeof obj === 'string' ? { m: obj } : obj; const k = Objetos.clase(obj.m); if (k === 'libre') return encimaDe(e, obj, no); const v = V(), r = rayo(e), t = Objetos.talla(obj), a = dura(v, r), R = r.ray, dentro = (x, z) => v.vol.region(x, z) > 1;
     if (k === 'techo') { const d = R.direction.y > .02 ? (v.vol.H - R.origin.y) / R.direction.y : 1e9, p = a && a.distance < d ? a.point : d < 60 ? R.at(d, new (T().Vector3)()) : null; return p && dentro(p.x, p.z) ? { x: p.x, y: p.z, z: v.vol.H - t[1] } : { no: 'techo' }; }
     if (!a) return { no: k }; const n = a.face.normal.clone(), p = a.point; if (n.dot(R.direction) > 0) n.negate();
-    if (k === 'pared') { const c = v.vol.caras[Math.floor(a.face.a / 4)]; if (Math.abs(n.y) > .3 || c.hoja !== undefined) return { no: k }; return { x: p.x + n.x * (t[2] / 2 + .002), y: p.z + n.z * (t[2] / 2 + .002), z: Math.max(.01, Math.min(v.vol.H - t[1] - .005, p.y - t[1] / 2)), giro: Math.round((Math.atan2(-n.x, n.z) * 180 / Math.PI + 360) % 360), pared: 1 }; }
+    if (k === 'pared') { const c = v.vol.caras[Math.floor(a.face.a / 4)]; if (Math.abs(n.y) > .3 || c.hoja !== undefined) return { no: k }; return { x: p.x + n.x * (t[2] / 2 + .002), y: p.z + n.z * (t[2] / 2 + .002), z: Objetos.de(obj.m).baja && t[1] > 1.6 ? .02 : Math.max(.01, Math.min(v.vol.H - t[1] - .005, p.y - t[1] / 2)), giro: Math.round((Math.atan2(-n.x, n.z) * 180 / Math.PI + 360) % 360), pared: 1 }; }
     const f = Math.abs(n.y) > .5 ? 0 : Math.min(t[0], t[2]) / 2 + .01, x = p.x + n.x * f, z = p.z + n.z * f; return dentro(x, z) || p.y < .05 && n.y > .5 ? { x, y: z, z: 0 } : { no: k };
   }
   function encimaDe(e, obj, no) {

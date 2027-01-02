@@ -3,7 +3,7 @@
    crear(id, [ancho, alto, fondo], opciones) devuelve las piezas (P puntos, N normales, U metros para la textura, I triángulos) y las cajas que dan sombra en el cálculo de la luz.
    El origen es el centro de la base; x a lo ancho, y hacia arriba, z hacia delante. */
 const Medida = (() => {
-  const TELA = { m: 'ac_fabric045', c: '#d8d0c2' }, ROBLE = { m: 'tb_roble' }, NEGRO = { m: 'lacado_mate', c: '#232425' }, BLANCO = { m: 'lacado_mate', c: '#f1efea' }, LINO = { m: 'ac_fabric032', c: '#f3f1ec' };
+  const TELA = { m: 'ac_fabric045', c: '#d8d0c2' }, ROBLE = { m: 'tb_roble_claro' }, NEGRO = { m: 'lacado_mate', c: '#232425' }, BLANCO = { m: 'lacado_mate', c: '#f1efea' }, LINO = { m: 'ac_fabric032', c: '#f3f1ec' };
   const cama = (a, l) => [a + .06, 1.1, l + .1], tele = d => [Math.round(d * 2.2137) / 100 + .006, Math.round(d * 1.2452) / 100 + .006, .05];
   /* lim: mínimo y máximo de ancho, alto y fondo. partes: qué se puede cambiar de acabado, con su tipo de material. ops: variantes. */
   const LISTA = [
@@ -19,7 +19,7 @@ const Medida = (() => {
     ['m_tele', 'Televisor con pie', ...tele(55).map((x, i) => x + [0, .07, .2][i]), { lim: [[.5, 2.3], [.3, 1.4], [.1, .4]], partes: {}, medidas: [32, 43, 50, 55, 65, 75, 85].map(d => [d + '″', tele(d).map((x, i) => x + [0, .07, .2][i])]) }],
     ['m_tele_pared', 'Televisor en la pared', ...tele(55), { pone: 'pared', alto: 1.1, lim: [[.5, 2.3], [.3, 1.4], [.03, .12]], partes: {}, medidas: [32, 43, 50, 55, 65, 75, 85].map(d => [d + '″', tele(d)]) }],
     ['m_balda', 'Balda a medida', 1, .04, .22, { pone: 'pared', alto: 1.5, lim: [[.15, 4], [.015, .12], [.08, .6]], partes: { cuerpo: ['Madera', 'duro', ROBLE] } }],
-    ['m_cortina', 'Cortina', 1.6, 2.35, .14, { pone: 'pared', alto: 1.19, lim: [[.4, 6], [.5, 3.5], [.08, .3]], partes: { tela: ['Tela', 'tela', LINO], barra: ['Barra', 'duro', NEGRO] }, ops: { abre: ['Cómo está', [['', 'Abierta a los lados'], ['i', 'Recogida a la izquierda'], ['d', 'Recogida a la derecha'], ['no', 'Cerrada']]] } }]
+    ['m_cortina', 'Cortina', 1.6, 2.35, .14, { pone: 'pared', alto: .02, baja: 1, lim: [[.4, 6], [.5, 3.5], [.08, .3]], partes: { tela: ['Tela', 'tela', LINO], barra: ['Barra', 'duro', NEGRO] }, ops: { abre: ['Cómo está', [['', 'Abierta a los lados'], ['i', 'Recogida a la izquierda'], ['d', 'Recogida a la derecha'], ['no', 'Cerrada']]] } }]
   ].map(([id, nombre, a, h, f, x]) => ({ id, nombre, grupo: 'medida', t: [a, h, f].map(v => Math.round(v * 1000) / 1000), propio: 1, mueble: true, ...x })), POR = new Map(LISTA.map(q => [q.id, q]));
 
   const nueva = () => ({ P: [], N: [], U: [], I: [] }), une = Math.hypot;

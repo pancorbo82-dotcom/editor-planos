@@ -2,7 +2,7 @@
 /* Cálculo de la luz con el procesador, repartido entre sus núcleos. No usa la tarjeta gráfica: así va igual en cualquier equipo.
    Todo está dentro de una función para poder enviarla tal cual a los trabajadores. */
 function motorLuz() {
-  // escena: { n, q: 18 datos por cara (esquina, lado U, lado V, normal, color, medidas), sol, luzSol, tono, lamparas: [x,y,z,fuerza…], cielo: { w, h, d } }
+  // escena: { n, q: 18 datos por cara (esquina, lado U, lado V, normal, color, medidas, 1 si es un cristal que difunde la luz), sol, luzSol, tono, lamparas: [x,y,z,fuerza…], cielo: { w, h, d } }
   function crear(E) {
     const n = E.n, q = E.q, orden = new Int32Array(n), cx = new Float32Array(n * 3), lo = new Float32Array(n * 3), hi = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { orden[i] = i; for (let e = 0; e < 3; e++) { const o = q[i * 18 + e], u = q[i * 18 + 3 + e] * q[i * 18 + 15], v = q[i * 18 + 6 + e] * q[i * 18 + 16], a = Math.min(o, o + u, o + v, o + u + v), b = Math.max(o, o + u, o + v, o + u + v); lo[i * 3 + e] = a - 1e-3; hi[i * 3 + e] = b + 1e-3; cx[i * 3 + e] = (a + b) / 2; } }
@@ -52,7 +52,7 @@ function motorLuz() {
         const vx = ny * tz - nz * ty, vy = nz * tx - nx * tz, vz = nx * ty - ny * tx, ca = Math.cos(a) * k, sa = Math.sin(a) * k, dx = ca * tx + sa * vx + w * nx, dy = ca * ty + sa * vy + w * ny, dz = ca * tz + sa * vz + w * nz, h = rayo(x, y, z, dx, dy, dz, 1e8, false);
         if (h < 0) { let e = (Math.atan2(dx, -dz) + giro) / (2 * PI); e -= Math.floor(e); const i = (Math.min(H - 1, Math.floor(Math.acos(Math.max(-1, Math.min(1, dy))) / PI * H)) * W + Math.min(W - 1, Math.floor(e * W))) * 3; R += fr * D[i]; G += fg * D[i + 1]; Z += fb * D[i + 2]; break; }
         const j = h * 18; fr *= Q[j + 12]; fg *= Q[j + 13]; fb *= Q[j + 14]; if (b > 1) { const s = Math.min(.95, Math.max(fr, fg, fb)); if (azar() > s) break; fr /= s; fg /= s; fb /= s; }
-        nx = Q[j + 9]; ny = Q[j + 10]; nz = Q[j + 11]; if (nx * dx + ny * dy + nz * dz > 0) { nx = -nx; ny = -ny; nz = -nz; } x += dx * dist + nx * .0015; y += dy * dist + ny * .0015; z += dz * dist + nz * .0015;
+        nx = Q[j + 9]; ny = Q[j + 10]; nz = Q[j + 11]; if (nx * dx + ny * dy + nz * dz > 0) { nx = -nx; ny = -ny; nz = -nz; } if (Q[j + 17]) { nx = -nx; ny = -ny; nz = -nz; } x += dx * dist + nx * .0015; y += dy * dist + ny * .0015; z += dz * dist + nz * .0015;
       }
       sal[0] = R; sal[1] = G; sal[2] = Z; return sal;
     }

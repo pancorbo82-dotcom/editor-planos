@@ -1,14 +1,16 @@
 'use strict';
 /* Pinturas y suelos, sin interfaz: qué acabado lleva cada superficie y cómo se divide en zonas. */
 const Acabados = (() => {
+  const Formas_ = typeof Formas !== 'undefined' ? Formas : require('./formas.js');
   const INICIO = { pared: { m: 'pintura', c: '#e9e8e5' }, exterior: { m: 'pintura', c: '#cec5b9' }, techo: { m: 'pintura', c: '#eeedea' }, suelo: { m: 'laminate_floor_02' }, terraza: { m: 'gres_60', c: '#cfc6b8' }, armario: { m: 'lacado', c: '#e5e2dd' }, puerta: { m: 'lacado', c: '#e2dfda' }, pvc: { m: 'lacado', c: '#eaeae8' }, aluminio: { m: 'lacado', c: '#555759' } };
-  const CARPINTERIA = /(^|:)(puerta|marco|ventana|armario)(:|$)/;
+  const CARPINTERIA = /(^|:)(puerta|marco|ventana|armario|tirador|asa|cristal|luna|mampara)(:|$)/;
+  const METAL = { m: 'metalizado', c: '#c3c4c2' };
   const tipo = c => c.cat ? c.mat === 'metal' ? '' : c.cat : c.mat === 'suelo' || c.mat === 'terraza' ? 'suelo' : c.mat === 'techo' ? 'techo' : c.due && (c.mat === 'pared' || c.mat === 'exterior' && c.reg > 1) ? 'pared' : '';
   const datos = p => p.acabados ||= { base: {}, zonas: [] };
   const supDe = c => tipo(c) === 'pared' ? c.due : tipo(c);
   const estancia = (vol, reg) => vol.porReg ? vol.porReg.get(reg) : (vol.porReg = new Map(vol.estancias.filter(e => e.reg > 1).reverse().map(e => [e.reg, e]))).get(reg);
   function base(plan, c, e) { // de lo más concreto a lo general
-    if (c.cat) { const b = plan.acabados?.base || {}, k = c.el + ':' + c.cat; return c.lado && b[k + ':' + c.lado] || b[k] || b[c.cat] || INICIO[c.mat] || INICIO.puerta; }
+    if (c.cat) { const b = plan.acabados?.base || {}, k = c.el + ':' + c.cat; if (c.cat === 'tirador' || c.cat === 'asa') return c.lado && b[k + ':' + c.lado] || b[k] || b[c.cat] || METAL; return c.lado && b[k + ':' + c.lado] || b[k] || b[c.cat] || INICIO[c.mat] || INICIO.puerta; }
     const t = tipo(c), b = plan.acabados?.base || {}, k = e ? ':' + e.id : ''; return e && b[supDe(c) + k] || e && b[t + k] || !e?.abierta && b[t] || INICIO[INICIO[c.mat] ? c.mat : t];
   }
   /* Medidas de una superficie: en suelos y techos, x y z del plano; en paredes, distancia a lo largo (de izquierda a derecha, vista de frente) y altura. */
@@ -38,12 +40,19 @@ const Acabados = (() => {
   /* Puertas, ventanas y armarios. cats: partes que se pintan; alcance: esta | cara | estancia | casa; reg: la estancia, para «estancia». */
   const alcanza = (vol, c, k, alcance, { cats = [c.cat], reg = 0 } = {}) => cats.includes(tipo(k)) && (alcance === 'casa' || (alcance === 'estancia' ? !!vol.elementos.get(k.el)?.regs.includes(reg) : k.el === c.el && (alcance !== 'cara' || k.lado === c.lado)));
   const forma = (plan, c) => { const b = plan.acabados?.formas; if (!b || !c.cat) return ''; const k = c.el + ':' + c.cat, r = c.lado && b[k + ':' + c.lado] || b[k] || b[c.cat]; return r === 'lisa' ? '' : r || ''; };
-  const ponerForma = (plan, vol, c, alcance, id, o) => ponerElemento(plan, vol, c, alcance, id, { ...o, cats: [c.cat] }, datos(plan).formas ||= {});
+  const ponerForma = (plan, vol, c, alcance, id, o) => ponerElemento(plan, vol, c, alcance === 'cara' && (Formas_.acristalado(id) || Formas_.acristalado(forma(plan, c))) ? 'esta' : alcance, id, { ...o, cats: [c.cat] }, datos(plan).formas ||= {}); // un cristal se ve por los dos lados
+  /* Tiradores y cristales: qué modelo lleva cada elemento. cat: tirador (puertas), asa (armarios); cristal (ventanas y puertas metálicas), luna (puertas de paso), mampara. */
+  const valor = (d, el, cat, lado) => d && (lado && d[el + ':' + cat + ':' + lado] || d[el + ':' + cat] || d[cat]) || '';
+  const tirador = (plan, t) => valor(plan.acabados?.tiradores, t.el, t.cat, t.lado) || t.ini;
+  const clase = E => E.tipo === 'mampara' ? 'mampara' : E.cats[0] === 'puerta' ? 'luna' : 'cristal', cristal = (plan, el, cat) => valor(plan.acabados?.cristales, el, cat) || 'claro';
+  const lleva = (E, cat) => E.cats.includes(cat) || (cat === 'asa' ? E.cats[0] === 'armario' : cat === 'tirador' ? E.tipo === 'puerta' : clase(E) === cat && E.cats[0] !== 'armario');
+  const ponerTirador = (plan, vol, c, alcance, id, o) => ponerElemento(plan, vol, c, alcance, id, o, datos(plan).tiradores ||= {}), ponerCristal = (plan, vol, c, alcance, id, o) => ponerElemento(plan, vol, c, alcance === 'cara' ? 'esta' : alcance, id, o, datos(plan).cristales ||= {});
+  const toca = (vol, c, k, alcance, { cats, reg }) => cats.includes(k.cat) && (alcance === 'casa' || (alcance === 'estancia' ? !!vol.elementos.get(k.el)?.regs.includes(reg) : k.el === c.el && (alcance !== 'cara' || !k.lado || k.lado === c.lado))); // tiradores y cristales a los que llega un alcance
   function ponerElemento(plan, vol, c, alcance, f, { cats = [c.cat], reg = 0 } = {}, b = datos(plan).base) {
     for (const cat of cats) {
       if (alcance === 'casa') { for (const k of Object.keys(b)) if (k.split(':').includes(cat)) delete b[k]; b[cat] = f; continue; }
       if (alcance === 'cara' && c.lado) { b[c.el + ':' + cat + ':' + c.lado] = f; continue; }
-      for (const [id, q] of vol.elementos) if (q.cats.includes(cat) && (alcance === 'estancia' ? q.regs.includes(reg) : id === c.el)) { for (const s of ['s+', 's-']) delete b[id + ':' + cat + ':' + s]; b[id + ':' + cat] = f; }
+      for (const [id, q] of vol.elementos) if (lleva(q, cat) && (alcance === 'estancia' ? q.regs.includes(reg) : id === c.el)) { for (const s of ['s+', 's-']) delete b[id + ':' + cat + ':' + s]; b[id + ':' + cat] = f; }
     } return true;
   }
   function poner(plan, vol, c, zona, alcance, f, opciones) { if (c.cat) return ponerElemento(plan, vol, c, alcance, f, opciones); // alcance: esta | estancia | casa
@@ -56,6 +65,6 @@ const Acabados = (() => {
   function nuevaZona(plan, vol, c, { x0, x1, y0, y1 }, f) {
     const d = datos(plan), id = 'Z' + (1 + Math.max(0, ...d.zonas.map(z => +z.id.slice(1) || 0))), r = v => Math.round(v * 1000) / 1000; d.zonas.push({ id, sup: supDe(c), est: estancia(vol, c.reg).id, x0: r(x0), x1: r(x1), y0: r(y0), y1: r(y1), f }); return id;
   }
-  return { INICIO, forma, ponerForma, alcanza, tipo, estancia, base, marco, superficie, piezas, poner, nuevaZona };
+  return { INICIO, tirador, clase, cristal, ponerTirador, ponerCristal, toca, forma, ponerForma, alcanza, tipo, estancia, base, marco, superficie, piezas, poner, nuevaZona };
 })();
 if (typeof module !== 'undefined') module.exports = Acabados;

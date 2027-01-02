@@ -17,3 +17,5 @@ Pruebas: `node --test pruebas/*.test.js`
   - `pp_…`, `hi_…`, los azulejos, el gres y el mármol blanco: generados para este editor.
 - Carta de colores: calculada por el editor. No contiene referencias de Pantone, RAL ni de ningún fabricante.
 - `lib/madera.webp`: textura «Laminate Floor 02» de [Poly Haven](https://polyhaven.com), dominio público (CC0).
+
+- `tiradores.js`: tiradores de puertas y armarios, modelados para este proyecto. `cristales.js`: tipos de cristal y sus tramas, generadas por código.

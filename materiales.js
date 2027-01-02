@@ -8,6 +8,7 @@ const MATERIALES = [
   {"id": "lacado_mate", "nombre": "Lacado mate", "grupo": "lacado", "para": "c", "mide": 1, "liso": 1, "brillo": 0.72, "tinte": 1, "medio": [0.8, 0.8, 0.78]},
   {"id": "lacado_brillo", "nombre": "Lacado brillante", "grupo": "lacado", "para": "c", "mide": 1, "liso": 1, "brillo": 0.14, "tinte": 1, "medio": [0.8, 0.8, 0.78]},
   {"id": "metalizado", "nombre": "Metalizado", "grupo": "lacado", "para": "c", "mide": 1, "liso": 1, "brillo": 0.36, "metal": 0.85, "tinte": 1, "medio": [0.8, 0.8, 0.78]},
+  {"id": "cromado", "nombre": "Metal pulido", "grupo": "lacado", "para": "c", "mide": 1, "liso": 1, "brillo": 0.08, "metal": 1, "tinte": 1, "medio": [0.8, 0.8, 0.78]},
   {"id": "ac_wood095", "nombre": "Haya", "grupo": "chapa", "para": "cp", "mide": 1, "medio": [0.61, 0.335, 0.159]},
   {"id": "ac_wood094", "nombre": "Arce rosado", "grupo": "chapa", "para": "cp", "mide": 1, "medio": [0.387, 0.226, 0.128]},
   {"id": "ac_wood058", "nombre": "Roble fino", "grupo": "chapa", "para": "cp", "mide": 1, "medio": [0.356, 0.194, 0.106]},

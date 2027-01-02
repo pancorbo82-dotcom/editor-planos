@@ -319,7 +319,21 @@ const Geo = (() => {
     return r;
   }
   // Un mueble solo se apoya en la cara vista; un pilar o un conducto también puede ir dentro del muro.
-  const MUEBLES = ['armario', 'chimenea'];
+  const MUEBLES = ['armario', 'chimenea', 'cocina'];
+  /* Muebles de cocina: la espalda a la pared más cercana y el lado, al mueble de al lado. quieto: solo ajusta lo que ya está cerca, sin girar */
+  function arrimar(b, p, tol, quieto) {
+    let m = { ...b }, pared = null, min = quieto ? 0 : Math.max(tol, .9); const c0 = ejesBloque(b).c, banda = q => [q.cocina.z, q.cocina.z + q.cocina.alto + q.cocina.canto], junto = p.bloques.filter(q => q.tipo === 'cocina' && q.cocina && q.id !== b.id);
+    if (!quieto && !b.cocina.isla) for (const w of p.muros) { const e = eje(w), s = punto([c0[0] - w.a[0], c0[1] - w.a[1]], e.d), k = punto([c0[0] - w.a[0], c0[1] - w.a[1]], e.n); if (s < -.05 || s > e.L + .05) continue; const d = k > e.hi ? k - e.hi : k < e.lo ? e.lo - k : 0; if (d < min) { const q = k > (e.lo + e.hi) / 2 ? 1 : -1; min = d; pared = { n: [e.n[0] * q, e.n[1] * q], o: mas(w.a, e.n, q > 0 ? e.hi : e.lo) }; } }
+    const mueve = (d, x) => { m.x = mm(m.x + d[0] * x); m.y = mm(m.y + d[1] * x); };
+    if (pared) { const g = Math.atan2(-pared.n[0], pared.n[1]) * 180 / Math.PI; m.giro = Math.round(((g % 360) + 360) % 360 * 100) / 100; const { c, v } = ejesBloque(m); mueve(v, punto(pared.o, v) + m.fondo / 2 - punto(c, v)); }
+    const r = pegar(m, p.muros, tol); m = r.b; let pegado = r.pegado || !!pared; const { u, v } = ejesBloque(m), [z0, z1] = banda(m), lado = q => { const R = rectBloque(q), a = R.map(k => punto(k, u)), b = R.map(k => punto(k, v)); return [Math.min(...a), Math.max(...a), Math.min(...b), Math.max(...b)]; };
+    const rectos = junto.filter(q => { const k = Math.abs(punto(ejesBloque(q).v, v)); return k > .999 || k < .001; }), otros = rectos.map(lado), mismos = rectos.filter(q => { const [a, b] = banda(q); return a < z1 - .01 && b > z0 + .01; }).map(lado); let A = lado(m);
+    const ajusta = (dir, i, o, pares) => { let mejor = tol; for (const q of otros) if (q[o] < A[o + 1] + .01 && q[o + 1] > A[o] - .01) for (const [j, k] of pares) { const d = q[i + j] - A[i + k]; if (Math.abs(d) < Math.abs(mejor)) mejor = d; } if (Math.abs(mejor) < tol) { mueve(dir, mejor); pegado = true; A = lado(m); } };
+    ajusta(u, 0, 2, [[0, 1], [1, 0], [0, 0], [1, 1]]); if (!r.pegado && !pared) ajusta(v, 2, 0, [[0, 0], [1, 1], [0, 1]]);
+    if (!quieto) { // si el sitio está ocupado, al lado
+      const l = mismos.filter(q => q[2] < A[3] - .03 && q[3] > A[2] + .03), choca = x => l.some(q => q[0] < x + m.ancho - .003 && q[1] > x + .003); if (choca(A[0])) { const x = l.flatMap(q => [q[1], q[0] - m.ancho]).filter(x => !choca(x) && Fogon().choques({ ...p, bloques: [] }, { ...m, x: m.x + u[0] * (x - A[0]), y: m.y + u[1] * (x - A[0]) }, Geo) !== 'muro').sort((a, b) => Math.abs(a - A[0]) - Math.abs(b - A[0]))[0]; if (x !== undefined) mueve(u, x - A[0]); }
+    } return { b: m, pegado };
+  }
   // Pega un elemento a las caras de los muros próximos. Junto a un muro inclinado, además se gira con él.
   function pegar(b, muros, tol) {
     const m = { ...b }; let cerca = null, min = tol;
@@ -445,6 +459,7 @@ const Geo = (() => {
   function limpiarPuertas(q) {
     if (!q || typeof q !== 'object') return null; const corre = q.modo === 'corredera', [min, max] = HOJAS_ARMARIO[corre ? 'corredera' : 'abatible'], n = Math.round(q.n), r = {}; if (corre) r.modo = 'corredera'; if (n >= min && n <= max) r.n = n; if (!corre && typeof q.giros === 'string' && /^[id]{1,12}$/.test(q.giros)) r.giros = q.giros; return Object.keys(r).length ? r : null;
   }
+  const Fogon = () => typeof Cocina !== 'undefined' ? Cocina : require('./cocina.js');
   const Dentro = () => typeof Interiores !== 'undefined' ? Interiores : require('./interiores.js');
   /* Hueco para el interior: o, esquina izquierda de delante (vista de frente); der, hacia la derecha; dentro, hacia el fondo; ancho y fondo libres;
      paso: por dónde se entra, de izquierda a derecha; estorba(x0, x1): fondo libre de ese trozo si hay un pilar o un muro. */
@@ -513,7 +528,7 @@ const Geo = (() => {
   }
 
   /* ---------- lectura segura de archivos ---------- */
-  const TIPOS_MURO = ['fachada', 'medianera', 'separacion', 'interior', 'tabique', 'cartonyeso', 'trasdosado', 'mampara', 'murete', 'barandilla'], TIPOS_HUECO = ['puerta', 'ventana', 'paso', 'frente'], TIPOS_BLOQUE = ['pilar', 'conducto', 'chimenea', 'resalte', 'armario'];
+  const TIPOS_MURO = ['fachada', 'medianera', 'separacion', 'interior', 'tabique', 'cartonyeso', 'trasdosado', 'mampara', 'murete', 'barandilla'], TIPOS_HUECO = ['puerta', 'ventana', 'paso', 'frente'], TIPOS_BLOQUE = ['pilar', 'conducto', 'chimenea', 'chimenea', 'resalte', 'armario', 'cocina'];
   const APERTURAS = { puerta: ['abatible', 'corredera', 'empotrada', 'fija', 'vaiven', 'plegable', 'acordeon', 'pivotante'], ventana: ['', 'abatible', 'corredera', 'fija', 'oscilobatiente', 'basculante', 'proyectante', 'guillotina', 'plegable'] };
   const MATERIALES = { puerta: ['madera', 'maderacristal', 'aluminio', 'pvc', 'blindada'], ventana: ['', 'aluminio', 'pvc', 'madera'] };
   // Al cambiar de tipo, conserva lo que siga teniendo sentido y completa lo demás.
@@ -545,7 +560,7 @@ const Geo = (() => {
     for (const k of Object.keys(p.acabados?.base || {})) if (k.startsWith(de + ':')) p.acabados.base[a + k.slice(de.length)] = { ...p.acabados.base[k] };
   }
   function olvidar(p) { // quita lo que era de muros, bloques o estancias que ya no existen
-    if (!p.acabados) return p; const ids = new Set([...p.muros, ...p.bloques, ...p.estancias, ...p.huecos].map(e => e.id)), vive = s => s.split(':').every(x => /^(suelo|techo|pared|puerta|marco|ventana|armario|interior|tirador|asa|cristal|luna|mampara|[se][+-])$/.test(x) || ids.has(x));
+    if (!p.acabados) return p; const ids = new Set([...p.muros, ...p.bloques, ...p.estancias, ...p.huecos].map(e => e.id)), vive = s => s.split(':').every(x => /^(suelo|techo|pared|puerta|marco|ventana|armario|interior|tirador|asa|cristal|luna|mampara|mueble|encimera|salpicadero|zocalo|electro|fregadero|grifo|vitrina|[se][+-])$/.test(x) || ids.has(x));
     for (const k of Object.keys(p.acabados.base)) if (!vive(k)) delete p.acabados.base[k]; for (const d of ['formas', 'tiradores', 'cristales']) for (const k of Object.keys(p.acabados[d] || {})) if (!vive(k)) delete p.acabados[d][k]; p.acabados.zonas = p.acabados.zonas.filter(z => ids.has(z.est) && vive(z.sup)); return p;
   }
   const CARGAS = ['sin confirmar', 'de carga', 'no de carga'];
@@ -568,12 +583,12 @@ const Geo = (() => {
     const muros = new Set();
     for (const w of p.muros) { id(w); muros.add(w.id); exige(par(w.a) && par(w.b) && num(w.grosor) && w.grosor > 0 && dist(w.a, w.b) > .001 && TIPOS_MURO.includes(w.tipo), 'Archivo dañado: muro.'); w.crece = Math.sign(w.crece) || 0; if (!CARGAS.includes(w.carga)) w.carga = 'sin confirmar'; if (!(num(w.alto) && w.alto > 0)) delete w.alto; }
     for (const h of p.huecos) { id(h); h.nombre = texto(h.nombre); exige(muros.has(h.muro) && num(h.pos) && num(h.ancho) && h.ancho > 0 && TIPOS_HUECO.includes(h.tipo), 'Archivo dañado: hueco.'); completarHueco(h); if (!num(h.alto)) h.alto = null; if (!num(h.antepecho)) h.antepecho = null; }
-    for (const b of p.bloques) { id(b); b.nombre = texto(b.nombre); exige([b.x, b.y, b.ancho, b.fondo].every(num) && b.ancho > 0 && b.fondo > 0 && TIPOS_BLOQUE.includes(b.tipo), 'Archivo dañado: elemento.'); if (!num(b.giro)) b.giro = 0; const q = b.tipo === 'armario' && limpiarPuertas(b.puertas); if (q) b.puertas = q; else delete b.puertas; const d = b.tipo === 'armario' && Dentro().limpiar(b.interior); if (d) b.interior = d; else delete b.interior; }
+    for (const b of p.bloques) { id(b); b.nombre = texto(b.nombre); exige([b.x, b.y, b.ancho, b.fondo].every(num) && b.ancho > 0 && b.fondo > 0 && TIPOS_BLOQUE.includes(b.tipo), 'Archivo dañado: elemento.'); if (!num(b.giro)) b.giro = 0; const q = b.tipo === 'armario' && limpiarPuertas(b.puertas); if (q) b.puertas = q; else delete b.puertas; const d = b.tipo === 'armario' && Dentro().limpiar(b.interior); if (d) b.interior = d; else delete b.interior; const k = b.tipo === 'cocina' && Fogon().limpiar(b.cocina); exige(b.tipo !== 'cocina' || k, 'Archivo dañado: mueble de cocina.'); if (k) b.cocina = k; else delete b.cocina; }
     p.estancias.forEach((r, i) => { exige(par(r.centro), 'Archivo dañado: estancia.'); r.id = 'R' + (i + 1); r.nombre = texto(r.nombre) || 'Estancia'; for (const k of ['poligono', 'area', 'medidas']) delete r[k]; if (!(r.real && typeof r.real === 'object')) delete r.real; });
     for (const c of p.cotas) { exige(par(c.a) && par(c.b), 'Archivo dañado: cota.'); c.texto = texto(c.texto); }
     return separarFrentes(p);
   }
   return { olvidar, limpiarAcabados, mas, punto, dist, mm, copia, eje, cuerpo, libre, angulo, cercano, distSeg, distPol, dentro, ejesBloque, rectBloque, polHueco, calcular, recinto, suelo, nuevoId, huecosDe, cabe,
-    motivo, delante, cruces, conflictos, cortarCruces, armarios, separarFrentes, cajon, moverMuro, moverGrupo, cortes, separar, vecino, unir, fijarArmario, alargar, llevarExtremo, girarMuro, iman, alinear, pegar, estirarBloque, tramo, armarioUnido, soltarArmario, borrarMuros, completarHueco, hojasDe, hojasArmario, limpiarPuertas, sitioInterior, CRISTAL, validar, CARGAS, APERTURAS, MATERIALES };
+    motivo, delante, cruces, conflictos, cortarCruces, armarios, separarFrentes, cajon, moverMuro, moverGrupo, cortes, separar, vecino, unir, fijarArmario, alargar, llevarExtremo, girarMuro, iman, alinear, pegar, arrimar, estirarBloque, tramo, armarioUnido, soltarArmario, borrarMuros, completarHueco, hojasDe, hojasArmario, limpiarPuertas, sitioInterior, CRISTAL, validar, CARGAS, APERTURAS, MATERIALES };
 })();
 if (typeof module !== 'undefined') module.exports = Geo;

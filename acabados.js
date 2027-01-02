@@ -2,15 +2,18 @@
 /* Pinturas y suelos, sin interfaz: qué acabado lleva cada superficie y cómo se divide en zonas. */
 const Acabados = (() => {
   const Formas_ = typeof Formas !== 'undefined' ? Formas : require('./formas.js');
-  const INICIO = { pared: { m: 'pintura', c: '#e9e8e5' }, exterior: { m: 'pintura', c: '#cec5b9' }, techo: { m: 'pintura', c: '#eeedea' }, suelo: { m: 'laminate_floor_02' }, terraza: { m: 'gres_60', c: '#cfc6b8' }, armario: { m: 'lacado', c: '#e5e2dd' }, interior: { m: 'lacado_mate', c: '#e9e4da' }, puerta: { m: 'lacado', c: '#e2dfda' }, pvc: { m: 'lacado', c: '#eaeae8' }, aluminio: { m: 'lacado', c: '#555759' } };
-  const CARPINTERIA = /(^|:)(puerta|marco|ventana|armario|interior|tirador|asa|cristal|luna|mampara)(:|$)/;
+  const INICIO = { pared: { m: 'pintura', c: '#e9e8e5' }, exterior: { m: 'pintura', c: '#cec5b9' }, techo: { m: 'pintura', c: '#eeedea' }, suelo: { m: 'laminate_floor_02' }, terraza: { m: 'gres_60', c: '#cfc6b8' }, armario: { m: 'lacado', c: '#e5e2dd' }, interior: { m: 'lacado_mate', c: '#e9e4da' }, puerta: { m: 'lacado', c: '#e2dfda' }, pvc: { m: 'lacado', c: '#eaeae8' }, aluminio: { m: 'lacado', c: '#555759' },
+    mueble: { m: 'lacado_mate', c: '#dfdbd1' }, encimera: { m: 'cz_blanco' }, salpicadero: { m: 'cz_blanco' }, zocalo: { m: 'metalizado', c: '#a9aaa8' }, electro: { m: 'mt_inox' }, blanco: { m: 'lacado', c: '#f1f1ef' }, fregadero: { m: 'mt_inox' }, grifo: { m: 'cromado', c: '#dfe1e3' },
+    negro: { m: 'lacado_brillo', c: '#0e0f10' }, negro2: { m: 'lacado_mate', c: '#1b1c1d' }, cromo: { m: 'metalizado', c: '#c9cbcb' }, metal2: { m: 'metalizado', c: '#a5a7a8' }, trazo: { m: 'lacado', c: '#8d9294' }, corcho: { m: 'lacado_mate', c: '#8a3b33' }, madera: { m: 'ac_wood058' } };
+  const FIJAS = ['negro', 'negro2', 'cromo', 'metal2', 'trazo', 'corcho', 'madera']; // piezas de los aparatos que no se pintan aparte
+  const CARPINTERIA = /(^|:)(puerta|marco|ventana|armario|interior|tirador|asa|cristal|luna|mampara|mueble|encimera|salpicadero|zocalo|electro|fregadero|grifo|vitrina)(:|$)/;
   const METAL = { m: 'metalizado', c: '#c3c4c2' };
   const tipo = c => c.cat ? c.mat === 'metal' ? '' : c.cat : c.mat === 'suelo' || c.mat === 'terraza' ? 'suelo' : c.mat === 'techo' ? 'techo' : c.due && (c.mat === 'pared' || c.mat === 'exterior' && c.reg > 1) ? 'pared' : '';
   const datos = p => p.acabados ||= { base: {}, zonas: [] };
   const supDe = c => tipo(c) === 'pared' ? c.due : tipo(c);
   const estancia = (vol, reg) => vol.porReg ? vol.porReg.get(reg) : (vol.porReg = new Map(vol.estancias.filter(e => e.reg > 1).reverse().map(e => [e.reg, e]))).get(reg);
   function base(plan, c, e) { // de lo más concreto a lo general
-    if (c.cat) { const b = plan.acabados?.base || {}, k = c.el + ':' + c.cat; if (c.cat === 'tirador' || c.cat === 'asa') return c.lado && b[k + ':' + c.lado] || b[k] || b[c.cat] || METAL; return c.lado && b[k + ':' + c.lado] || b[k] || b[c.cat] || INICIO[c.mat] || INICIO.puerta; }
+    if (c.cat) { const b = plan.acabados?.base || {}, k = c.el + ':' + c.cat; if (c.cat === 'tirador' || c.cat === 'asa') return c.lado && b[k + ':' + c.lado] || b[k] || b[c.cat] || METAL; return c.lado && b[k + ':' + c.lado] || b[k] || b[c.cat] || INICIO[c.mat] || INICIO[c.cat] || INICIO.puerta; }
     const t = tipo(c), b = plan.acabados?.base || {}, k = e ? ':' + e.id : ''; return e && b[supDe(c) + k] || e && b[t + k] || !e?.abierta && b[t] || INICIO[INICIO[c.mat] ? c.mat : t];
   }
   /* Medidas de una superficie: en suelos y techos, x y z del plano; en paredes, distancia a lo largo (de izquierda a derecha, vista de frente) y altura. */
@@ -44,8 +47,8 @@ const Acabados = (() => {
   /* Tiradores y cristales: qué modelo lleva cada elemento. cat: tirador (puertas), asa (armarios); cristal (ventanas y puertas metálicas), luna (puertas de paso), mampara. */
   const valor = (d, el, cat, lado) => d && (lado && d[el + ':' + cat + ':' + lado] || d[el + ':' + cat] || d[cat]) || '';
   const tirador = (plan, t) => valor(plan.acabados?.tiradores, t.el, t.cat, t.lado) || t.ini;
-  const clase = E => E.tipo === 'mampara' ? 'mampara' : E.cats[0] === 'puerta' ? 'luna' : 'cristal', cristal = (plan, el, cat) => valor(plan.acabados?.cristales, el, cat) || 'claro';
-  const lleva = (E, cat) => E.cats.includes(cat) || cat === 'interior' && E.cats[0] === 'armario' || (cat === 'asa' ? E.cats[0] === 'armario' : cat === 'tirador' ? E.tipo === 'puerta' : clase(E) === cat && E.cats[0] !== 'armario');
+  const clase = E => E.tipo === 'cocina' ? 'vitrina' : E.tipo === 'mampara' ? 'mampara' : E.cats[0] === 'puerta' ? 'luna' : 'cristal', cristal = (plan, el, cat) => valor(plan.acabados?.cristales, el, cat) || 'claro';
+  const lleva = (E, cat) => E.partes ? E.partes.includes(cat) : E.cats.includes(cat) || cat === 'interior' && E.cats[0] === 'armario' || (cat === 'asa' ? E.cats[0] === 'armario' : cat === 'tirador' ? E.tipo === 'puerta' : clase(E) === cat && E.cats[0] !== 'armario');
   const ponerTirador = (plan, vol, c, alcance, id, o) => ponerElemento(plan, vol, c, alcance, id, o, datos(plan).tiradores ||= {}), ponerCristal = (plan, vol, c, alcance, id, o) => ponerElemento(plan, vol, c, alcance === 'cara' ? 'esta' : alcance, id, o, datos(plan).cristales ||= {});
   const toca = (vol, c, k, alcance, { cats, reg }) => cats.includes(k.cat) && (alcance === 'casa' || (alcance === 'estancia' ? !!vol.elementos.get(k.el)?.regs.includes(reg) : k.el === c.el && (alcance !== 'cara' || !k.lado || k.lado === c.lado))); // tiradores y cristales a los que llega un alcance
   function ponerElemento(plan, vol, c, alcance, f, { cats = [c.cat], reg = 0 } = {}, b = datos(plan).base) {
@@ -65,6 +68,6 @@ const Acabados = (() => {
   function nuevaZona(plan, vol, c, { x0, x1, y0, y1 }, f) {
     const d = datos(plan), id = 'Z' + (1 + Math.max(0, ...d.zonas.map(z => +z.id.slice(1) || 0))), r = v => Math.round(v * 1000) / 1000; d.zonas.push({ id, sup: supDe(c), est: estancia(vol, c.reg).id, x0: r(x0), x1: r(x1), y0: r(y0), y1: r(y1), f }); return id;
   }
-  return { INICIO, tirador, clase, cristal, ponerTirador, ponerCristal, toca, forma, ponerForma, alcanza, tipo, estancia, base, marco, superficie, piezas, poner, nuevaZona };
+  return { INICIO, FIJAS, tirador, clase, cristal, ponerTirador, ponerCristal, toca, forma, ponerForma, alcanza, tipo, estancia, base, marco, superficie, piezas, poner, nuevaZona };
 })();
 if (typeof module !== 'undefined') module.exports = Acabados;

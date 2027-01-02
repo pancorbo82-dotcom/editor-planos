@@ -64,6 +64,6 @@ const Tiradores = (() => {
     const k = tam * .84 / Math.max(x1 - x0, y1 - y0), T = []; for (let i = 0; i < g.I.length; i += 3) { const [p, q, r] = [V[g.I[i]], V[g.I[i + 1]], V[g.I[i + 2]]], n = ve(...[0, 1, 2].map(e => (g.N[g.I[i] * 3 + e] + g.N[g.I[i + 1] * 3 + e] + g.N[g.I[i + 2] * 3 + e]) / 3)); if (n[2] < -.05) continue; const l = .42 + .5 * Math.max(0, n[0] * -.45 + n[1] * .7 + n[2] * .55) + .55 * Math.max(0, n[0] * -.3 + n[1] * .5 + n[2] * .81) ** 24; T.push([p[2] + q[2] + r[2], p, q, r, l]); }
     T.sort((u, v) => u[0] - v[0]); const sx = p => tam / 2 + (p[0] - (x0 + x1) / 2) * k, sy = p => tam / 2 - (p[1] - (y0 + y1) / 2) * k; for (const [, p, q, r, l] of T) { cx.fillStyle = cx.strokeStyle = 'rgb(' + color.map(c => Math.min(255, Math.round(c * l * 1.35))).join() + ')'; cx.lineWidth = .6; cx.beginPath(); cx.moveTo(sx(p), sy(p)); cx.lineTo(sx(q), sy(q)); cx.lineTo(sx(r), sy(r)); cx.closePath(); cx.fill(); cx.stroke(); }
   }
-  return { PUERTA, ARMARIO, METALES, crear, pinta };
+  return { taller, PUERTA, ARMARIO, METALES, crear, pinta };
 })();
 if (typeof module !== 'undefined') module.exports = Tiradores;

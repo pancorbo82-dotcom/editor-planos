@@ -20,3 +20,5 @@ Pruebas: `node --test pruebas/*.test.js`
 
 - `tiradores.js`: tiradores de puertas y armarios, modelados para este proyecto. `cristales.js`: tipos de cristal y sus tramas, generadas por código.
 - `interiores.js`: interior de los armarios (módulos, baldas, cajones, barras y avisos).
+- `cocina.js`: muebles y electrodomésticos de cocina (medidas, despiece en 3D y avisos).
+- `cocina-ui.js`: menú, dibujo en planta, editor de frente y partes que se pintan de la cocina.

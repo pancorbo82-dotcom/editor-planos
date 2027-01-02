@@ -5,7 +5,7 @@ const { mas, punto, dist, mm, eje, cuerpo, distPol, rectBloque, ejesBloque, polH
 const TIPOS = { fachada: 'Fachada', medianera: 'Medianera con otra vivienda', separacion: 'Separación con zona común', interior: 'Muro interior grueso', tabique: 'Tabique de ladrillo', cartonyeso: 'Tabique de cartón yeso (pladur)',
   trasdosado: 'Trasdosado', mampara: 'Mampara de vidrio', murete: 'Murete o media altura', barandilla: 'Barandilla o cierre',
   puerta: 'Puerta', ventana: 'Ventana', paso: 'Paso sin puerta', frente: 'Frente de armario',
-  pilar: 'Pilar', conducto: 'Conducto', chimenea: 'Chimenea', resalte: 'Resalte de muro', armario: 'Armario' };
+  pilar: 'Pilar', conducto: 'Conducto', chimenea: 'Chimenea', resalte: 'Resalte de muro', armario: 'Armario', cocina: 'Mueble de cocina' };
 const GROSOR = { fachada: .3, medianera: .2, separacion: .2, interior: .15, tabique: .1, cartonyeso: .1, trasdosado: .05, mampara: .02, murete: .1, barandilla: .1 };
 const ORDEN = ['mampara', 'barandilla', 'murete', 'trasdosado', 'cartonyeso', 'tabique', 'interior', 'separacion', 'medianera', 'fachada'];
 const ALTO = { murete: 1.1, barandilla: 1 }; // altura provisional de lo que no llega al techo
@@ -21,9 +21,9 @@ const MODELOS = {
     ['Plegable', { apertura: 'plegable', hojas: 3 }, 1.8], ['Basculante', { apertura: 'basculante', hojas: 1 }, .6], ['Proyectante', { apertura: 'proyectante', hojas: 1 }, .6], ['Guillotina', { apertura: 'guillotina', hojas: 1 }, .8], ['Fija', { apertura: 'fija', hojas: 1 }, 1]] };
 const NUEVO = { puerta: .825, ventana: 1.2, paso: .8, pilar: [.3, .3], conducto: [.4, .3], chimenea: [.9, .55], armario: [1.2, .6] };
 const CAPAS = [['cotas', 'Cotas del plano original', true], ['nombres', 'Estancias y superficies', true], ['huecos', 'Medidas de puertas y ventanas', true],
-  ['muros', 'Longitud de muros', false], ['carga', 'Colorear muros por función', false], ['armarios', 'Armarios', true], ['chimenea', 'Chimenea', true], ['pilares', 'Pilares y conductos', true]];
+  ['muros', 'Longitud de muros', false], ['carga', 'Colorear muros por función', false], ['armarios', 'Armarios', true], ['chimenea', 'Chimenea', true], ['pilares', 'Pilares y conductos', true], ['cocina', 'Cocina', true]];
 const capas = Object.fromEntries(CAPAS.map(([k, , v]) => [k, v]));
-const ANADIR = [['muro', 'Muro'], ['puerta', 'Puerta'], ['ventana', 'Ventana'], ['paso', 'Paso sin puerta'], ['armario', 'Armario'], ['pilar', 'Pilar'], ['conducto', 'Conducto'], ['chimenea', 'Chimenea'], ['estancia', 'Nombre de estancia']];
+const ANADIR = [['muro', 'Muro'], ['puerta', 'Puerta'], ['ventana', 'Ventana'], ['paso', 'Paso sin puerta'], ['armario', 'Armario'], ['cocina', 'Cocina'], ['pilar', 'Pilar'], ['conducto', 'Conducto'], ['chimenea', 'Chimenea'], ['estancia', 'Nombre de estancia']];
 const AYUDA = { elegir: 'Toca un elemento para elegirlo y arrástralo para moverlo.', muro: 'Arrastra de un punto a otro. Vale cualquier ángulo y se pega a los muros cercanos.', puerta: 'Toca el muro donde va la puerta.', ventana: 'Toca el muro donde va la ventana.', paso: 'Toca el muro donde va el paso.', estancia: 'Toca dentro de la estancia para ponerle nombre.' };
 const ARQUITECTO = 'Un arquitecto debe confirmarlo antes de cualquier obra.';
 
@@ -245,7 +245,7 @@ function casillaEstirar(f) { const l = html('label', '', f, 'campo casilla'), c 
 const escala = () => svg.clientWidth / vista.w; // píxeles por metro
 const pts = l => l.map(p => p.map(v => v.toFixed(3)).join(',')).join(' ');
 const murosVisibles = () => plan.muros.filter(w => capas.armarios || w.grupo !== 'armario');
-const bloqueVisible = b => b.tipo === 'chimenea' ? capas.chimenea : b.tipo === 'armario' ? capas.armarios : b.tipo === 'resalte' || capas.pilares;
+const bloqueVisible = b => b.tipo === 'chimenea' ? capas.chimenea : b.tipo === 'armario' ? capas.armarios : b.tipo === 'cocina' ? capas.cocina : b.tipo === 'resalte' || capas.pilares;
 function refrescar() { if (en3d) { pintarBarra(); return; } dibujar(); ficha(); pintarBarra(); }
 function dibujar() {
   if (!plan || !vista) return;
@@ -279,7 +279,8 @@ function dibujar() {
     }
   }
   // Los resaltes van debajo: el hormigón de un pilar siempre queda a la vista.
-  for (const b of [...plan.bloques].sort((a, c) => (c.tipo === 'resalte') - (a.tipo === 'resalte'))) if (bloqueVisible(b)) {
+  for (const b of [...plan.bloques].sort((a, c) => (c.tipo === 'resalte') - (a.tipo === 'resalte') || (a.cocina?.z || 0) - (c.cocina?.z || 0))) if (bloqueVisible(b)) {
+    if (b.cocina) { dibujarMueble(b, gb, clase('cocina', b.id)); continue; }
     const q = rectBloque(b); el('polygon', { points: pts(q), class: clase(b.tipo, b.id), 'data-id': b.id }, gb);
     if (b.tipo === 'armario') { const { u, v } = ejesBloque(b), x = mas(q[3], v, -.06), y = mas(q[2], v, -.06); pintarHojas(b.puertas?.modo === 'corredera' ? x : q[3], u, v, b.ancho, b, gb); if (b.puertas?.modo !== 'corredera') el('line', { x1: x[0], y1: x[1], x2: y[0], y2: y[1], class: 'trazo frente' }, gb); }
   }
@@ -468,7 +469,7 @@ function arrastrar(p) {
     if (o.clase === 'hueco') { const w = nuevo.muros.find(w => w.id === x.muro), q = x.pos + Math.round(punto(delta, eje(w).d) * 50) / 50, medio = x.pos + x.ancho / 2;
       for (const c of [q + x.ancho / 2, medio]) { const [a, b] = Geo.tramo(nuevo, w, c, x.id); if (b - a >= x.ancho - .001) { x.pos = mm(Math.max(a, Math.min(b - x.ancho, q))); break; } }
     }
-    else if (o.clase === 'bloque') { x.x = mm(x.x + Math.round(delta[0] * 100) / 100); x.y = mm(x.y + Math.round(delta[1] * 100) / 100); const r = Geo.pegar(x, nuevo.muros, TIRA()); Object.assign(x, r.b); if (r.pegado) unido = ejesBloque(x).c; }
+    else if (o.clase === 'bloque') { x.x = mm(x.x + Math.round(delta[0] * 100) / 100); x.y = mm(x.y + Math.round(delta[1] * 100) / 100); const r = x.cocina ? Geo.arrimar(x, nuevo, TIRA(), true) : Geo.pegar(x, nuevo.muros, TIRA()); Object.assign(x, r.b); if (r.pegado) unido = ejesBloque(x).c; }
     else x.centro = [mm(x.centro[0] + delta[0]), mm(x.centro[1] + delta[1])];
   }
   g.tope = !nuevo ? porqueNo() : tope; if (nuevo) { plan = nuevo; suelos = null; }
@@ -507,7 +508,7 @@ function toque(p, mayus) {
     if (!varios) { varios = true; if (elegido) alternarEnGrupo(elegido); elegido = null; }
     alternarEnGrupo(tocar(p)); refrescar(); return;
   }
-  if (!modo || util === 'elegir') { elegido = tocar(p); refrescar(); return; }
+  if (!modo || util === 'elegir') { const antes = elegido; elegido = tocar(p); const l = plan.bloques.filter(b => b.cocina && bloqueVisible(b) && distPol(p, rectBloque(b)) === 0), i = l.findIndex(b => b.id === antes); if (l.length > 1 && i >= 0) elegido = l[(i + 1) % l.length].id; refrescar(); return; }
   const n = Geo.copia(plan);
   if (['puerta', 'ventana', 'paso'].includes(util)) {
     let w = null, min = 20 / escala(); for (const v of n.muros) { const d = distPol(p, cuerpo(v, n.muros)); if (d < min) { min = d; w = v; } }
@@ -519,7 +520,8 @@ function toque(p, mayus) {
     if (!LIGEROS.includes(w.tipo) && w.carga !== 'no de carga') nota('Abrir un hueco en un muro puede afectar a la estructura. ' + ARQUITECTO);
   } else if (util === 'estancia') {
     const id = 'R' + (1 + Math.max(0, ...n.estancias.map(r => +r.id.slice(1)))); n.estancias.push({ id, nombre: 'Estancia', centro: p.map(mm) }); elegido = id;
-  } else {
+  } else if (util === 'cocina') { elegido = ponerMueble(n, p); $('nota').hidden = true; }
+  else {
     const [a, f] = NUEVO[util], id = Geo.nuevoId(n.bloques, 'E'); n.bloques.push(Geo.pegar({ id, tipo: util, nombre: '', x: mm(p[0] - a / 2), y: mm(p[1] - f / 2), ancho: a, fondo: f, giro: 0 }, n.muros, TIRA() * 1.5).b); elegido = id;
   }
   util = 'elegir'; aplicar(n);
@@ -639,7 +641,7 @@ function editarPuertas(f, e, L, cambiar) { // puertas de un armario
 /* ---------- interior de los armarios ---------- */
 async function disenarInterior(id) { // trabaja con una copia; solo se guarda al pulsar «Guardar»
   const lista = plan.huecos.some(h => h.id === id) ? 'huecos' : 'bloques', e = plan[lista].find(x => x.id === id), S = e && Geo.sitioInterior(plan, e); if (!S) return nota('No encuentro el hueco de este armario.');
-  const D = $('interior'), I = Interiores, techo = plan.alturaTecho, alto = Math.min(2.4, techo - .02) - (lista === 'huecos' ? e.alto ? Math.max(0, Math.min(2.4, techo - .02) - e.alto) : 0 : .018) - .06, W = S.ancho, pq = e.puertas, corre = pq?.modo === 'corredera', ancho = S.paso[1] - S.paso[0], hojas = Geo.hojasArmario(pq, ancho).map(h => [h.x0 + S.paso[0], h.x1 + S.paso[0]]);
+  const D = $('interior'), I = Interiores; D.setAttribute('aria-label', 'Interior del armario'); const techo = plan.alturaTecho, alto = Math.min(2.4, techo - .02) - (lista === 'huecos' ? e.alto ? Math.max(0, Math.min(2.4, techo - .02) - e.alto) : 0 : .018) - .06, W = S.ancho, pq = e.puertas, corre = pq?.modo === 'corredera', ancho = S.paso[1] - S.paso[0], hojas = Geo.hojasArmario(pq, ancho).map(h => [h.x0 + S.paso[0], h.x1 + S.paso[0]]);
   let q = I.fijar(structuredClone(e.interior || I.inicial(corre ? hojas.length : Math.max(1, Math.round(W / .9)))), W, alto), mi = 0, ti = 0; D.replaceChildren(); html('h2', 'Interior del armario · ' + cm(W) + ' × ' + cm(alto) + ' cm, fondo ' + cm(S.fondo) + ' cm', D); const A = html('div', '', D, 'alzado'), P = html('div', '', D, 'mandos'), pie = html('div', '', D, 'pie');
   const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), Y = y => (alto - y) * 100, pon = (t, o, c) => { const x = document.createElementNS(NS, t); for (const k in o) x.setAttribute(k, o[k]); if (c) x.setAttribute('class', c); svg.append(x); return x; }, caja = (x0, x1, y0, y1, c) => pon('rect', { x: x0 * 100, y: Y(y1), width: Math.max(0, x1 - x0) * 100, height: Math.max(0, y1 - y0) * 100 }, c), texto = (x, y, t) => { pon('text', { x: x * 100, y: Y(y) }).textContent = t; };
   svg.setAttribute('viewBox', `-4 -4 ${W * 100 + 8} ${alto * 100 + 18}`); A.append(svg); const fondos = () => I.medidas(q, W, alto).map(m => S.estorba(m.x0, m.x1));
@@ -683,7 +685,7 @@ async function disenarInterior(id) { // trabaja con una copia; solo se guarda al
   if (e.interior) boton('Quitar interior', pie, async () => { if (await preguntar('¿Quitar el interior de este armario?\nPuedes deshacerlo después.', [['no', 'Cancelar'], ['si', 'Quitar']]) === 'si') guarda(null); }, 'peligro').id = 'int-quitar'; boton('Cancelar', pie, () => D.close()); boton('Guardar', pie, () => guarda(I.limpiar(I.fijar(q, W, alto))), 'principal').id = 'int-guardar'; pinta(); D.showModal();
 }
 async function rehacer3d(abrir) { // vuelve a montar el 3D sin mover a quien mira
-  const s = Vista3D.sitio, habia = Vista3D.estado?.calculada; await ver3d(true); if (!en3d) return; if (s) { s.abiertas = [...s.abiertas.filter(([el]) => el !== abrir), ...(abrir ? [[abrir, 1]] : [])]; Vista3D.situar(s); } nota('Interior guardado. Toca un armario para abrirlo o cerrarlo.' + (habia ? ' La luz hay que volver a calcularla.' : ''));
+  const s = Vista3D.sitio, habia = Vista3D.estado?.calculada; await ver3d(true); if (!en3d) return; if (s) { s.abiertas = [...s.abiertas.filter(([el]) => el !== abrir), ...(abrir ? [[abrir, 1]] : [])]; Vista3D.situar(s); } nota((abrir ? 'Interior guardado. Toca un armario para abrirlo o cerrarlo.' : 'Mueble guardado. Toca una puerta o un cajón para abrirlo.') + (habia ? ' La luz hay que volver a calcularla.' : ''));
 }
 const CAJON = { sitio: 'a ese lado no hay muro libre suficiente para esconder la hoja.', fino: 'el muro es demasiado fino. Una puerta empotrada pide una pared acabada de al menos 9 cm.', carga: 'está marcado como muro de carga. No se puede vaciar para esconder la hoja sin un proyecto técnico.',
   pilar: 'hay un pilar donde se escondería la hoja.', conducto: 'hay un conducto donde se escondería la hoja.', resalte: 'hay un resalte de estructura donde se escondería la hoja.' };
@@ -701,6 +703,7 @@ function editarBloque(f, b) {
   campo(f, 'Ancho', cm(b.ancho), medida('ancho'), 'cm'); campo(f, 'Fondo', cm(b.fondo), medida('fondo'), 'cm');
   campo(f, 'Giro', coma(b.giro || 0, 1).replace(',0', ''), v => cambiar(x => { x.giro = v % 360; }), '°');
   boton('Girar 90°', html('div', '', f, 'fila'), () => cambiar(x => { x.giro = ((x.giro || 0) + 90) % 360; }));
+  if (b.cocina) return editarCocina(f, b, cambiar);
   if (b.tipo === 'armario') editarPuertas(f, b, b.ancho, cambiar);
   if (b.tipo !== 'armario') html('p', 'Tira de los puntos para cambiar el tamaño. Al acercarlo a un muro, se pega.', f, 'ayuda');
   if (['pilar', 'resalte'].includes(b.tipo)) html('p', 'Puede ser estructura. ' + ARQUITECTO, f, 'aviso');
@@ -754,14 +757,15 @@ function dibujoModelo(tipo, [, c, ancho], b) { // el mismo símbolo que se verá
 }
 function pintarMenu() {
   const M = $('menu'); M.hidden = !(modo && menu); M.replaceChildren(); if (M.hidden) return;
-  M.classList.toggle('modelos', !!MODELOS[menu]);
+  M.classList.toggle('modelos', !!MODELOS[menu] || menu === 'cocina'); M.classList.toggle('de-cocina', menu === 'cocina');
+  if (menu === 'cocina') { boton('‹ Volver', M, () => { menu = true; pintarMenu(); }).className = 'volver'; menuCocina(M); return; }
   const usar = (k, x) => { util = k; modelo = x; menu = false; elegido = null; refrescar(); nota(AYUDA[k] || 'Toca el punto donde quieres colocarlo. Cerca de un muro, se pega a él.'); };
   if (MODELOS[menu]) {
     boton('‹ Volver', M, () => { menu = true; pintarMenu(); }).className = 'volver';
     for (const x of MODELOS[menu]) { const b = boton('', M, () => usar(menu, x)); b.dataset.modelo = x[0]; dibujoModelo(menu, x, b); html('span', x[0], b); }
     M.scrollTop = 0; return;
   }
-  for (const [k, t] of ANADIR) boton(t + (MODELOS[k] ? ' ›' : ''), M, () => { if (MODELOS[k]) { menu = k; pintarMenu(); } else usar(k, null); }).dataset.util = k;
+  for (const [k, t] of ANADIR) boton(t + (MODELOS[k] || k === 'cocina' ? ' ›' : ''), M, () => { if (MODELOS[k] || k === 'cocina') { menu = k; pintarMenu(); } else usar(k, null); }).dataset.util = k;
 }
 function editar(si) { modo = si; util = 'elegir'; menu = varios = false; grupo.clear(); guia = unido = null; $('editar').setAttribute('aria-pressed', String(si)); $('editar').textContent = si ? 'Terminar' : 'Editar'; $('barra').hidden = !si; cerrarPaneles(); if (plan) { refrescar(); if (si) nota(AYUDA.elegir); } }
 $('editar').onclick = () => plan ? (en3d && ver3d(false), editar(!modo)) : nota('Primero abre o crea un plano.');
@@ -830,13 +834,14 @@ function pintarLuz(mensaje) {
 }
 /* ---------- pinturas y suelos ---------- */
 let pint = null, hechos3d = 0;
-const GRUPOS = { usados: 'En uso', pintura: 'Pintura', lacado: 'Lacado', chapa: 'Chapa de madera', papel: 'Papel pintado', clasico: 'Papel clásico', madera: 'Madera', baldosa: 'Baldosa', azulejo: 'Azulejo', dibujo: 'Hidráulico y dibujo', marmol: 'Mármol', piedra: 'Piedra', terrazo: 'Terrazo', cemento: 'Cemento', ladrillo: 'Ladrillo', textil: 'Textil y fibras', exterior: 'Exterior', techo: 'Techo', mios: 'Desde foto' };
+const GRUPOS = { usados: 'En uso', pintura: 'Pintura', lacado: 'Lacado', cuarzo: 'Cuarzo', porcelanico: 'Porcelánico', solida: 'Superficie sólida', laminado: 'Laminado', maciza: 'Madera maciza', metal: 'Metal', chapa: 'Chapa de madera', papel: 'Papel pintado', clasico: 'Papel clásico', madera: 'Madera', baldosa: 'Baldosa', azulejo: 'Azulejo', dibujo: 'Hidráulico y dibujo', marmol: 'Mármol', piedra: 'Piedra', terrazo: 'Terrazo', cemento: 'Cemento', ladrillo: 'Ladrillo', textil: 'Textil y fibras', exterior: 'Exterior', techo: 'Techo', mios: 'Desde foto' };
 const COLORES = [['Blanco', '#f7f7f5'], ['Blanco roto', '#f1efea'], ['Crema', '#efe6d2'], ['Arena', '#dccbb0'], ['Topo', '#b5a797'], ['Gris claro', '#d4d6d6'], ['Gris', '#9a9ea0'], ['Antracita', '#43484c'], ['Negro', '#222426'], ['Salvia', '#a9b59d'], ['Oliva', '#6f7a55'], ['Verde bosque', '#2f4a3d'], ['Azul cielo', '#b7cfdd'], ['Petróleo', '#2c5566'], ['Azul marino', '#25344d'], ['Lavanda', '#bdb5cf'], ['Rosa empolvado', '#dcb8ae'], ['Terracota', '#b8644a'], ['Mostaza', '#cf9d3f'], ['Burdeos', '#6b2a35']];
 const vol3d = () => Vista3D.estado.vol, zonaDe = (p = plan) => pint.zona && p.acabados?.zonas.find(z => z.id === pint.zona), clonar = f => ({ ...f });
 function dejarPintura() { if (!pint) return; pint = null; $('luz').classList.remove('pinta'); document.body.classList.remove('pintando'); if (Vista3D.estado) { Vista3D.estado.alTocar = null; Vista3D.marcar(); } }
-function empezarPintura() { const P = panel3d('verPintura', 'Pinturas y suelos'); pint = { c: null, zona: '', alcance: 'esta', grupo: '', esquina: undefined }; P.classList.add('pinta'); document.body.classList.add('pintando'); html('p', 'Toca una pared, un suelo, un techo, una puerta, una ventana o un armario para cambiar su acabado.', P, 'ayuda'); Vista3D.estado.alTocar = tocarSuperficie; }
+function empezarPintura() { const P = panel3d('verPintura', 'Pinturas y suelos'); pint = { c: null, zona: '', alcance: 'esta', grupo: '', esquina: undefined }; P.classList.add('pinta'); document.body.classList.add('pintando'); html('p', 'Toca una pared, un suelo, un techo, una puerta, una ventana, un armario o un mueble para cambiar su acabado.', P, 'ayuda'); Vista3D.estado.alTocar = tocarSuperficie; }
 function tocarSuperficie(i, punto, en) {
   const c = i < 0 ? { el: en.el, cat: 'mampara', lado: '' } : vol3d().caras[i]; if (pint.esquina !== undefined) return marcarEsquina(c, punto);
+  if (c.cat && vol3d().elementos.get(c.el)?.partes) { const V = vol3d(), E = V.elementos.get(c.el), d = Vista3D.estado.dentro; pint.c = c; pint.que = parteTocada(E, en?.parte === 'tirador' ? 'asa' : en?.parte || (en && i >= 0 && !en.parte ? 'vitrina' : c.cat)); pint.reg = E.regs.includes(d) ? d : E.regs.find(r => Acabados.estancia(V, r)) || 0; pint.zona = ''; pint.alcance = pint.que === 'encimera' || pint.que === 'salpicadero' ? 'estancia' : 'esta'; pint.grupo = ''; resaltar(); pintarPintura(); $('luz').scrollTop = 0; return; }
   if (c.cat) { // el canto y el tirador cuentan como el lado de la puerta que se está viendo
     const V = vol3d(), E = V.elementos.get(c.el), d = Vista3D.estado.dentro, o = Vista3D.estado.camara.position, ve = k => (o.x - k.o[0]) * k.n[0] + (o.z - k.o[2]) * k.n[2] > 0, suyas = c.lado ? [] : V.caras.filter(k => k.el === c.el && k.cat === c.cat && k.mat !== 'metal' && k.lado); pint.c = suyas.find(ve) || suyas[0] || c; pint.que = en?.parte || (c.cat === 'interior' ? 'interior' : c.cat === 'mampara' ? 'cristal' : c.cat === 'marco' ? 'marco' : 'todo'); if (!partesDe(E, c.el).some(x => x[0] === pint.que)) pint.que = 'todo'; pint.reg = E.regs.includes(d) ? d : E.regs.find(r => Acabados.estancia(V, r)) || 0; pint.zona = ''; pint.alcance = 'esta'; pint.grupo = ''; resaltar(); pintarPintura(); $('luz').scrollTop = 0; return;
   }
@@ -846,10 +851,11 @@ function tocarSuperficie(i, punto, en) {
 }
 const conCristal = el => Vista3D.estado.vol.vidrios.some(q => q.el === el) || Vista3D.estado.piezas.some(q => Formas.acristalado(q.forma) && vol3d().caras[q.i].el === el);
 function partesDe(E, el) { // qué se puede cambiar en una puerta, una ventana, un armario o una mampara
+  if (E.partes) return partesCocina(E);
   const tira = vol3d().tiradores.some(t => t.el === el), luna = conCristal(el) ? [['cristal', 'Cristal']] : []; if (E.tipo === 'mampara') return luna;
   return [...(E.cats[0] === 'puerta' ? [['todo', 'Hoja y marco'], ['puerta', 'Solo la hoja'], ['marco', 'Solo el marco']] : [['todo', E.cats[0] === 'armario' ? 'Frente' : 'Carpintería']]), ...(E.interior ? [['interior', 'Interior']] : []), ...(tira ? [['tirador', 'Tirador']] : []), ...luna];
 }
-const partes3d = () => { const { c, que } = pint, E = vol3d().elementos.get(c.el); return { cats: que === 'interior' ? ['interior'] : que === 'tirador' ? [E.cats[0] === 'armario' ? 'asa' : 'tirador'] : que === 'cristal' ? [Acabados.clase(E)] : E.cats.length < 2 || que === 'todo' ? E.cats : [que], reg: pint.reg }; };
+const partes3d = () => { const { c, que } = pint, E = vol3d().elementos.get(c.el); if (E.partes) return { cats: [CAT_COCINA[que] || que], reg: pint.reg }; return { cats: que === 'interior' ? ['interior'] : que === 'tirador' ? [E.cats[0] === 'armario' ? 'asa' : 'tirador'] : que === 'cristal' ? [Acabados.clase(E)] : E.cats.length < 2 || que === 'todo' ? E.cats : [que], reg: pint.reg }; };
 function actual3d() { if (pint.c.cat) return Acabados.base(plan, { ...pint.c, cat: partes3d().cats[0] }); const z = zonaDe(); return z ? z.f : Acabados.base(plan, pint.c, Acabados.estancia(vol3d(), pint.c.reg)); }
 function resaltar() {
   if (pint.c.cat) { const V = vol3d(), o = partes3d(); if (['tirador', 'cristal'].includes(pint.que)) return Vista3D.marcarPiezas(q => Acabados.toca(V, pint.c, q, pint.alcance, o)); return Vista3D.marcar(q => Acabados.alcanza(V, pint.c, V.caras[q.i], pint.alcance, o)); }
@@ -866,30 +872,31 @@ function pintarCristales(P, el) {
   const c = campo(P, 'Código HEX o RGB', ya.color || '', v => { const x = leerColor(v); x ? pon(ya.id, x) : nota('Escribe un código como #B8644A o 184, 100, 74.'); }); c.id = 'codigo-color'; html('p', { pasa: 'Deja pasar la luz y el sol.', difunde: 'Deja pasar la luz, pero la reparte: el sol no dibuja manchas en el suelo.', tapa: 'No deja pasar la luz.' }[ya.luz], P, 'ayuda');
 }
 function pintarPintura() {
-  const P = $('luz'), alto = P.scrollTop, { c } = pint, el = c.cat && vol3d().elementos.get(c.el), e = Acabados.estancia(vol3d(), el ? pint.reg : c.reg), t = el?.cats[0] === 'armario' ? 'armario' : Acabados.tipo(c), z = zonaDe(), f = actual3d(), m = materialDe(plan, f.m); if (pint.zona && !z) { pint.zona = ''; }
+  const P = $('luz'), alto = P.scrollTop, { c } = pint, el = c.cat && vol3d().elementos.get(c.el), e = Acabados.estancia(vol3d(), el ? pint.reg : c.reg), cocinero = !!el?.partes, t = cocinero ? 'mueble' : el?.cats[0] === 'armario' ? 'armario' : Acabados.tipo(c), z = zonaDe(), f = actual3d(), m = materialDe(plan, f.m); if (pint.zona && !z) { pint.zona = ''; }
   P.replaceChildren(); cerrar(P, cerrarLuz);
-  const suelta = el && ['tirador', 'cristal'].includes(pint.que) ? pint.que : '', NE = el && (suelta === 'tirador' ? ['Tirador', 'Este tirador', 'Tiradores', t === 'armario' ? 'Todos los armarios' : 'Todas las puertas'] : suelta ? ['Cristal', { mampara: 'Esta mampara', luna: 'Esta puerta', cristal: el.tipo === 'ventana' ? 'Esta ventana' : 'Esta puerta' }[Acabados.clase(el)], 'Cristales', { mampara: 'Todas las mamparas', luna: 'Todas las puertas de paso', cristal: 'Todas las ventanas y puertas de aluminio o PVC' }[Acabados.clase(el)]] : pint.que === 'interior' ? ['Interior', 'Este armario', 'Interiores', 'Todos los armarios'] : t === 'armario' ? ['Armario', 'Este armario', 'Armarios', 'Todos los armarios'] : t === 'ventana' ? [el.tipo === 'ventana' ? 'Ventana' : 'Puerta', el.tipo === 'ventana' ? 'Esta ventana' : 'Esta puerta', 'Ventanas', 'Todas las ventanas y puertas de aluminio o PVC'] : pint.que === 'marco' ? ['Marco', 'Este marco', 'Marcos', 'Todos los marcos'] : ['Puerta', 'Esta puerta', 'Puertas', 'Todas las puertas']);
+  const suelta = el && ['tirador', 'cristal'].includes(pint.que) ? pint.que : '', NE = el && (cocinero ? PARTES_COCINA[pint.que] : suelta === 'tirador' ? ['Tirador', 'Este tirador', 'Tiradores', t === 'armario' ? 'Todos los armarios' : 'Todas las puertas'] : suelta ? ['Cristal', { mampara: 'Esta mampara', luna: 'Esta puerta', cristal: el.tipo === 'ventana' ? 'Esta ventana' : 'Esta puerta' }[Acabados.clase(el)], 'Cristales', { mampara: 'Todas las mamparas', luna: 'Todas las puertas de paso', cristal: 'Todas las ventanas y puertas de aluminio o PVC' }[Acabados.clase(el)]] : pint.que === 'interior' ? ['Interior', 'Este armario', 'Interiores', 'Todos los armarios'] : t === 'armario' ? ['Armario', 'Este armario', 'Armarios', 'Todos los armarios'] : t === 'ventana' ? [el.tipo === 'ventana' ? 'Ventana' : 'Puerta', el.tipo === 'ventana' ? 'Esta ventana' : 'Esta puerta', 'Ventanas', 'Todas las ventanas y puertas de aluminio o PVC'] : pint.que === 'marco' ? ['Marco', 'Este marco', 'Marcos', 'Todos los marcos'] : ['Puerta', 'Esta puerta', 'Puertas', 'Todas las puertas']);
   html('h2', el ? NE[0] + (e ? ' · ' + e.nombre : '') : (z ? 'Zona de ' + { pared: 'pared', suelo: 'suelo', techo: 'techo' }[t] : { pared: 'Pared', suelo: 'Suelo', techo: 'Techo' }[t]) + ' · ' + e.nombre, P);
   const partes = el ? partesDe(el, c.el) : []; if (partes.length > 1) { const l = html('label', 'Qué cambiar', P, 'campo'), s = document.createElement('select'); s.id = 'pinta-parte'; for (const [v, n] of partes) s.append(new Option(n, v, false, v === pint.que)); s.onchange = () => { pint.que = s.value; pint.grupo = pint.busca = ''; resaltar(); pintarPintura(); }; l.append(s); }
   const A = html('label', 'Aplicar a', P, 'campo'), s = document.createElement('select'); s.id = 'pinta-alcance'; const ops = el ? [['esta', NE[1]], ...(c.lado && suelta !== 'cristal' ? [['cara', 'Solo el lado que has tocado']] : []), ...(e ? [['estancia', NE[2] + ' de ' + e.nombre]] : []), ['casa', NE[3]]] : [...(z ? [['esta', 'Solo esta zona']] : t === 'pared' ? [['esta', 'Esta pared']] : []), ['estancia', t === 'pared' ? 'Paredes de la estancia' : t === 'suelo' ? 'Suelo de la estancia' : 'Techo de la estancia'], ...(e.abierta ? [] : [['casa', 'Toda la vivienda']])]; if (!ops.some(o => o[0] === pint.alcance)) pint.alcance = ops[0][0]; for (const [v, n] of ops) s.append(new Option(n, v, false, v === pint.alcance)); s.onchange = () => { pint.alcance = s.value; resaltar(); }; A.append(s);
   if (suelta === 'cristal') { pintarCristales(P, el); return piePintura(P, alto); }
   if (suelta === 'tirador') {
-    html('h3', 'Modelo', P); const R = html('div', '', P), de = vol3d().tiradores.find(q => q.el === c.el && (!c.lado || !q.lado || q.lado === c.lado)), ya = Acabados.tirador(plan, de), col = leerColor(f.c || '#b9b9b6').match(/\w\w/g).map(x => parseInt(x, 16)); R.id = 'modelos';
-    for (const [id, n] of t === 'armario' ? Tiradores.ARMARIO : Tiradores.PUERTA) { const b = boton('', R, () => { cambiar3d(p => Acabados.ponerTirador(p, vol3d(), pint.c, pint.alcance, id, partes3d())); pintarPintura(); }); b.dataset.tirador = id; b.setAttribute('aria-pressed', String(id === ya)); const k = document.createElement('canvas'); k.width = k.height = 144; Tiradores.pinta(k.getContext('2d'), id, 144, col); b.append(k, n); if (id === ya) setTimeout(() => { R.scrollLeft = b.offsetLeft - R.offsetLeft - 80; }); }
+    html('h3', 'Modelo', P); const R = html('div', '', P), de = vol3d().tiradores.find(q => q.el === c.el && !q.geo && (!c.lado || !q.lado || q.lado === c.lado)), ya = Acabados.tirador(plan, de), col = leerColor(f.c || '#b9b9b6').match(/\w\w/g).map(x => parseInt(x, 16)); R.id = 'modelos';
+    for (const [id, n] of t === 'armario' || cocinero ? Tiradores.ARMARIO : Tiradores.PUERTA) { const b = boton('', R, () => { cambiar3d(p => Acabados.ponerTirador(p, vol3d(), pint.c, pint.alcance, id, partes3d())); pintarPintura(); }); b.dataset.tirador = id; b.setAttribute('aria-pressed', String(id === ya)); const k = document.createElement('canvas'); k.width = k.height = 144; Tiradores.pinta(k.getContext('2d'), id, 144, col); b.append(k, n); if (id === ya) setTimeout(() => { R.scrollLeft = b.offsetLeft - R.offsetLeft - 80; }); }
     html('h3', 'Metal', P); const C = html('div', '', P); C.id = 'metales'; for (const [n, m, x] of Tiradores.METALES) { const b = boton('', C, () => ponerAcabado({ m, c: x })); b.dataset.metal = n; b.setAttribute('aria-pressed', String(f.m === m && f.c === x)); const k = html('span', '', b); k.style.background = m === 'cromado' ? `linear-gradient(135deg,${x},#fff 42%,${x} 55%,#0003),${x}` : m === 'metalizado' ? `linear-gradient(135deg,#fff8,transparent 60%),${x}` : x; b.append(n); }
     html('h3', 'Otros acabados', P);
   }
+  if (cocinero && !suelta) { const g = html('div', '', P, 'fila'); if (Vista3D.seAbre(c.el)) boton('Abrir o cerrar', g, () => Vista3D.abrirPuertas(c.el)); boton('Cambiar el mueble', g, () => { const id = c.el; cerrarLuz(); disenarMueble(id); }); }
   if (t === 'armario' && !suelta) { const g = html('div', '', P, 'fila'); if (Vista3D.seAbre(c.el)) boton('Abrir o cerrar puertas', g, () => Vista3D.abrirPuertas(c.el)); boton(el.interior ? 'Cambiar el interior' : 'Diseñar el interior', g, () => { const id = c.el; cerrarLuz(); disenarInterior(id); }); }
   if (t === 'armario' && !suelta) boton('Cambiar hojas o poner correderas', P, async () => { await ver3d(false); editar(true); elegido = c.el; refrescar(); });
-  if (el && !suelta && vol3d().caras.some(k => k.el === c.el && k.frente) && !['marco', 'interior'].includes(pint.que)) { // modelo de la hoja, aparte de su color
+  if (el && !suelta && vol3d().caras.some(k => k.el === c.el && k.frente) && (cocinero ? pint.que === 'mueble' : !['marco', 'interior'].includes(pint.que))) { // modelo de la hoja, aparte de su color
     html('h3', 'Modelo', P); const R = html('div', '', P), k0 = vol3d().caras.find(k => k.el === c.el && k.frente), tumbada = Math.abs(k0.U[1]) > .5, w = tumbada ? k0.h : k0.w, h = tumbada ? k0.w : k0.h, ya = Acabados.forma(plan, { ...c, cat: el.cats[0] }) || 'lisa'; R.id = 'modelos';
-    for (const [id, n] of Formas.LISTA) { if (t === 'armario' && Formas.acristalado(id)) continue;
+    for (const [id, n] of Formas.LISTA) { if ((t === 'armario' || cocinero) && Formas.acristalado(id)) continue;
       const b = boton('', R, () => { cambiar3d(p => Acabados.ponerForma(p, vol3d(), { ...pint.c, cat: el.cats[0] }, pint.alcance, id, { reg: pint.reg })); pintarPintura(); }); b.dataset.modelo = id; b.setAttribute('aria-pressed', String(id === ya)); const S = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); S.setAttribute('viewBox', `-.02 -.02 ${w + .04} ${h + .04}`); S.setAttribute('aria-hidden', 'true');
       for (const q of Formas.caras(id, w, h) || [{ p: [[0, 0], [w, 0], [w, h], [0, h]], n: [0, 0, 1], sombra: 1 }]) { if (q.n[2] < .01 && !q.p.every(a => a[0] > .001 && a[0] < w - .001)) continue; const g = document.createElementNS('http://www.w3.org/2000/svg', 'polygon'), t = Math.round(222 * [].concat(q.sombra).reduce((a, x, _, l) => a + x / l.length, 0) * Math.max(.5, Math.min(1.14, 1 + .55 * (q.n[1] * .8 - q.n[0] * .5)))); if (q.p.every(a => a[2] < .006) && Formas.acristalado(id) && q.n[2] < .01) continue; g.setAttribute('points', q.p.map(a => a[0].toFixed(4) + ',' + (h - a[1]).toFixed(4)).join(' ')); g.setAttribute('fill', `rgb(${t},${t},${t - 4})`); S.append(g); } for (const q of Formas.huecos(id, w, h)) { const g = document.createElementNS('http://www.w3.org/2000/svg', 'rect'); for (const [k, v] of Object.entries({ x: q.x0 - .01, y: h - q.y1 - .01, width: q.x1 - q.x0 + .02, height: q.y1 - q.y0 + .02, fill: '#a9cbd8' })) g.setAttribute(k, v); S.append(g); } b.append(S, n);
     }
     html('h3', 'Acabado', P);
   }
-  const esta = q => el ? /[cp]/.test(q.para) && q.id !== 'pintura' : q.para.includes(t[0]), enUso = new Set([...Object.values(plan.acabados?.base || {}), ...(plan.acabados?.zonas || []).map(x => x.f)].map(x => x.m)), mios = (plan.materiales || []).map(q => ({ ...q, grupo: 'mios' })), lista = k => k === 'mios' ? mios : k === 'usados' ? [...MATERIALES.filter(q => esta(q) && q.id !== 'pintura' && enUso.has(q.id)), ...mios.filter(q => enUso.has(q.id))] : MATERIALES.filter(q => esta(q) && q.grupo === k);
+  const esta = q => cocinero ? (PARA_COCINA[pint.que] || /c/).test(q.para) && q.id !== 'pintura' && !(PARA_COCINA[pint.que] === undefined && !['lacado', 'metal', 'cuarzo', 'laminado', 'porcelanico'].includes(q.grupo)) : el ? /[cp]/.test(q.para) && q.id !== 'pintura' : q.para.includes(t[0]), enUso = new Set([...Object.values(plan.acabados?.base || {}), ...(plan.acabados?.zonas || []).map(x => x.f)].map(x => x.m)), mios = (plan.materiales || []).map(q => ({ ...q, grupo: 'mios' })), lista = k => k === 'mios' ? mios : k === 'usados' ? [...MATERIALES.filter(q => esta(q) && q.id !== 'pintura' && enUso.has(q.id)), ...mios.filter(q => enUso.has(q.id))] : MATERIALES.filter(q => esta(q) && q.grupo === k);
   const gs = Object.keys(GRUPOS).filter(k => k === 'mios' || lista(k).length), g = gs.includes(pint.grupo) ? pint.grupo : mios.some(q => q.id === f.m) ? 'mios' : gs.includes(m.grupo) ? m.grupo : gs[0], F = html('div', '', P); F.id = 'familias';
   for (const k of gs) { const b = boton(GRUPOS[k], F, () => { pint.grupo = k; pint.busca = ''; pintarPintura(); }); b.dataset.grupo = k; b.setAttribute('aria-pressed', String(k === g && !pint.busca)); if (k === g) setTimeout(() => { F.scrollLeft = b.offsetLeft - F.offsetLeft - 60; }); }
   const B = document.createElement('input'); B.type = 'search'; B.id = 'buscar-material'; B.placeholder = 'Buscar material…'; B.setAttribute('aria-label', 'Buscar material'); B.value = pint.busca || ''; P.append(B); const G = html('div', '', P); G.id = 'muestras';

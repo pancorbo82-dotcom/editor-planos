@@ -5,6 +5,7 @@ const Volumen = (() => {
   const G = typeof Geo !== 'undefined' ? Geo : require('./geometria.js');
   // Alturas de partida cuando el plano no las indica. Se cuentan en «supuestas» para poder avisar.
   const I = typeof Interiores !== 'undefined' ? Interiores : require('./interiores.js');
+  const K = typeof Cocina !== 'undefined' ? Cocina : require('./cocina.js');
   const ALTO = { puerta: 2.03, paso: 2.1, frente: 2.4, barandilla: 1.05, murete: 1, mampara: 2, armario: 2.4, antepecho: 1, ventana: 1.1, ventanal: 2.1 };
   const BAJOS = ['barandilla', 'murete', 'mampara'];
   const recto = p => p.every((q, i) => { const z = p[(i + 1) % 4]; return Math.abs(q[0] - z[0]) < .002 || Math.abs(q[1] - z[1]) < .002; });
@@ -69,7 +70,7 @@ const Volumen = (() => {
       const cortes = G.huecosDe(plan, w.id).map(h => ({ pol: G.polHueco(h, w), ...huecos.get(h.id), h }));
       (mat !== 'mampara' && recto(pol) ? llenos : sueltos).push({ x: w, w, pol, z1, mat, cortes });
     }
-    for (const b of plan.bloques) { if (b.interior) continue; // los armarios diseñados por dentro se montan más abajo, con tableros
+    for (const b of plan.bloques) { if (b.interior || b.tipo === 'cocina') continue; // los muebles de cocina y los armarios diseñados por dentro se montan más abajo, con tableros
       const pol = G.rectBloque(b), mat = b.tipo === 'armario' ? 'armario' : 'pared', z1 = b.tipo === 'armario' ? Math.min(ALTO.armario, H) : H;
       (recto(pol) ? llenos : sueltos).push({ x: b, pol, z1, mat, cortes: [] });
     }
@@ -198,6 +199,29 @@ const Volumen = (() => {
       if (b.interior) { const q = [-v[0], -v[1]], E = .016, W = b.ancho, F = b.fondo; for (const x of [0, W - E]) pieza(p, u, q, x, x + E, 0, F, 0, z, 'armario', 0); pieza(p, u, q, E, W - E, 0, F, z - E, z, 'armario', 0); pieza(p, u, q, E, W - E, F - .008, F, 0, z - E, 'armario', 0); interior(b, b.interior, z - E - .002); }
     }
     el = null;
+
+    /* Cocina: cada mueble se monta con las piezas de cocina.js */
+    const muebles = plan.bloques.filter(b => b.tipo === 'cocina' && b.cocina).map(b => { const { c, u, v } = G.ejesBloque(b), o = G.mas(G.mas(c, u, -b.ancho / 2), v, b.fondo / 2), D = K.montar(b.cocina, b.ancho, b.fondo), t = D.tapa; return { b, c, u, v, o, D, pol: t && [[t.x0, t.t0], [t.x1, t.t0], [t.x1, t.t1], [t.x0, t.t1]].map(([x, k]) => G.mas(G.mas(o, u, x), v, -k)) }; });
+    for (const { b, c, u, v, o, D, pol } of muebles) {
+      const Y = [0, 1, 0], U = [u[0], 0, u[1]], N = [v[0], 0, v[1]], no = q => q.map(x => -x), P = (x, t, y) => { const p = G.mas(G.mas(o, u, x), v, -t); return [p[0], y, p[1]]; }, dentro = [-v[0], -v[1]], k = b.fondo / 2 + .05, a = b.ancho / 2 + .05, j0 = hojas.length, cats = new Set(), tumba = Math.abs(u[1]) > .7 ? 1 : 0;
+      for (const q of D.cajas) {
+        const { x0, x1, t0, t1, y0, y1, sin } = q, mat = q.mat || q.cat, w = x1 - x0, f = t1 - t0, h = y1 - y0, pon = (...z) => { const i = caras.length; cara(...z); if (caras.length === i) return; if (q.hoja !== undefined) caras[i].hoja = j0 + q.hoja; if (q.cat === 'encimera' || q.cat === 'salpicadero') caras[i].veta = Math.abs(z[5][1]) > .5 ? tumba : 0; return i; }; cats.add(q.cat); el = { el: b.id, cat: q.cat };
+        if (q.hueca) { el.hondo = { o: [o[0], o[1]], dentro, F: b.fondo }; q.i = pon(P(x0, t1, y0), U, Y, w, h, N, mat); pon(P(x0, t1, y0), N, Y, f, h, U, mat); pon(P(x1, t1, y0), N, Y, f, h, no(U), mat); pon(P(x0, t1, y0), U, N, w, f, Y, mat); if (q.seno) pon(P(x0, t0, y0), U, Y, w, h, no(N), mat); else pon(P(x0, t1, y1), U, N, w, f, no(Y), mat); continue; }
+        if (!sin.includes('f')) { q.i = pon(P(x0, t0, y0), U, Y, w, h, N, mat); if (q.frente && q.i !== undefined) caras[q.i].frente = 1; } if (!sin.includes('b')) pon(P(x0, t1, y0), U, Y, w, h, no(N), mat);
+        if (!sin.includes('l')) pon(P(x0, t1, y0), N, Y, f, h, no(U), mat); if (!sin.includes('r')) pon(P(x1, t1, y0), N, Y, f, h, U, mat); if (!sin.includes('u')) { const i = pon(P(x0, t1, y1), U, N, w, f, Y, mat); q.i ??= i; } if (!sin.includes('d') && y0 > .003) pon(P(x0, t1, y0), U, N, w, f, no(Y), mat);
+      }
+      let sobre; if (D.tapa) { // encimera: sin los cantos que quedan contra la del mueble de al lado
+        const t = D.tapa, H0 = t.hueco, h = t.y1 - t.y0, plana = (x0, x1, t0, t1) => { for (const s of [1, -1]) { const i = caras.length; cara(P(x0, t1, s > 0 ? t.y1 : t.y0), U, N, x1 - x0, t1 - t0, s > 0 ? Y : no(Y), 'encimera'); if (caras.length > i) { caras[i].veta = tumba; if (s > 0) sobre ??= i; } } }; cats.add('encimera'); el = { el: b.id, cat: 'encimera' };
+        if (H0) { plana(t.x0, t.x1, H0.t1, t.t1); plana(t.x0, H0.x0, H0.t0, H0.t1); plana(H0.x1, t.x1, H0.t0, H0.t1); plana(t.x0, t.x1, t.t0, H0.t0); const f = H0.t1 - H0.t0, w = H0.x1 - H0.x0; cara(P(H0.x0, H0.t1, t.y0), U, Y, w, h, N, 'encimera'); cara(P(H0.x0, H0.t0, t.y0), U, Y, w, h, no(N), 'encimera'); cara(P(H0.x0, H0.t1, t.y0), N, Y, f, h, U, 'encimera'); cara(P(H0.x1, H0.t1, t.y0), N, Y, f, h, no(U), 'encimera'); } else plana(t.x0, t.x1, t.t0, t.t1);
+        const otras = muebles.filter(q => q.b !== b && q.pol && Math.abs(q.D.tapa.y1 - t.y1) < .002 && Math.abs(q.D.tapa.y0 - t.y0) < .002); pol.forEach((p, i) => { const q = pol[(i + 1) % 4], L = G.dist(p, q), d = [(q[0] - p[0]) / L, (q[1] - p[1]) / L], n = [v, u, dentro, [-u[0], -u[1]]][i], cortes = [0, L, ...otras.flatMap(x => x.pol.map(z => (z[0] - p[0]) * d[0] + (z[1] - p[1]) * d[1]).filter(s => s > .001 && s < L - .001))].sort((x, y) => x - y); let desde = null; for (let z = 1; z < cortes.length; z++) { const s0 = cortes[z - 1], s1 = cortes[z]; if (s1 - s0 > .001) { const m = G.mas(G.mas(p, d, (s0 + s1) / 2), n, .004), tapada = otras.some(x => G.distPol(m, x.pol) < 1e-6); if (!tapada) desde ??= s0; else if (desde !== null) { lado2(desde, s0); desde = null; } } } if (desde !== null) lado2(desde, L); function lado2(s0, s1) { const e = G.mas(p, d, s0); cara([e[0], t.y0, e[1]], [d[0], 0, d[1]], Y, s1 - s0, h, [n[0], 0, n[1]], 'encimera'); } });
+      }
+      for (const q of D.hojas) hojas.push({ el: b.id, grupo: b.id + '#' + q.g, tipo: q.tipo, der: u, fuera: v, pivote: G.mas(G.mas(o, u, q.x || 0), v, -(q.t || 0)), y: q.y || 0, d: q.d || 0, s: q.s || 1, i: 0, n: 1, l: 0 });
+      const mas = q => q.hoja === undefined ? {} : { hoja: j0 + q.hoja };
+      for (const q of D.asas) if (q.apoyo.i !== undefined) { cats.add('asa'); tiradores.push({ el: b.id, cat: 'asa', lado: '', o: P(q.x, 0, q.y), d: [u[0] * q.d, 0, u[1] * q.d], n: N, i: q.apoyo.i, ini: 'barrita', ...(q.tumbado ? { tumbado: 1 } : {}), ...mas(q) }); }
+      for (const q of D.geos) { const i = q.tapa ? sobre : q.apoyo?.i; if (i === undefined) continue; cats.add(q.cat); tiradores.push({ el: b.id, cat: q.cat, lado: '', geo: q.id, o: P(q.x, q.t, q.y), d: U, n: N, i, ini: '', ...mas(q) }); }
+      for (const q of D.vidrios) { cats.add('vitrina'); vidrios.push({ o: P(q.x, q.t, q.y), U, w: q.w, h: q.h, el: b.id, ...mas(q) }); } for (const q of D.luces) luces.push({ o: P(q.x0, q.t, q.y), U, V: [dentro[0], 0, dentro[1]], w: q.x1 - q.x0, h: .012 });
+      elementos.set(b.id, { cats: ['mueble'], partes: [...cats], regs: ve([G.mas(c, v, k), G.mas(c, v, -k), G.mas(c, u, a), G.mas(c, u, -a)]), tipo: 'cocina', nombre: b.nombre || K.nombre(b.cocina) }); el = null;
+    }
 
     const estancias = plan.estancias.map(r => { const c = G.recinto(g, r.centro); return { id: r.id, nombre: r.nombre, centro: r.centro, reg: c?.n || 0, area: c?.area || 0, abierta: abiertas.has(c?.n) }; });
     const todo = plan.muros.flatMap(w => [w.a, w.b]).concat(plan.bloques.flatMap(G.rectBloque)), c = todo.length ? caja(todo) : [0, 0, 1, 1];

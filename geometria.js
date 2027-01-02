@@ -459,6 +459,7 @@ const Geo = (() => {
   function limpiarPuertas(q) {
     if (!q || typeof q !== 'object') return null; const corre = q.modo === 'corredera', [min, max] = HOJAS_ARMARIO[corre ? 'corredera' : 'abatible'], n = Math.round(q.n), r = {}; if (corre) r.modo = 'corredera'; if (n >= min && n <= max) r.n = n; if (!corre && typeof q.giros === 'string' && /^[id]{1,12}$/.test(q.giros)) r.giros = q.giros; return Object.keys(r).length ? r : null;
   }
+  const Cosas = () => typeof Objetos !== 'undefined' ? Objetos : require('./objetos.js');
   const Fogon = () => typeof Cocina !== 'undefined' ? Cocina : require('./cocina.js');
   const Dentro = () => typeof Interiores !== 'undefined' ? Interiores : require('./interiores.js');
   /* Hueco para el interior: o, esquina izquierda de delante (vista de frente); der, hacia la derecha; dentro, hacia el fondo; ancho y fondo libres;
@@ -560,7 +561,7 @@ const Geo = (() => {
     for (const k of Object.keys(p.acabados?.base || {})) if (k.startsWith(de + ':')) p.acabados.base[a + k.slice(de.length)] = { ...p.acabados.base[k] };
   }
   function olvidar(p) { // quita lo que era de muros, bloques o estancias que ya no existen
-    if (!p.acabados) return p; const ids = new Set([...p.muros, ...p.bloques, ...p.estancias, ...p.huecos].map(e => e.id)), vive = s => s.split(':').every(x => /^(suelo|techo|pared|puerta|marco|ventana|armario|interior|tirador|asa|cristal|luna|mampara|mueble|encimera|salpicadero|zocalo|electro|fregadero|grifo|vitrina|[se][+-])$/.test(x) || ids.has(x));
+    if (p.objetos) p.objetos = Cosas().limpiar(p.objetos, new Set(p.bloques.map(b => b.id))); if (!p.acabados) return p; const ids = new Set([...p.muros, ...p.bloques, ...p.estancias, ...p.huecos].map(e => e.id)), vive = s => s.split(':').every(x => /^(suelo|techo|pared|puerta|marco|ventana|armario|interior|tirador|asa|cristal|luna|mampara|mueble|encimera|salpicadero|zocalo|electro|fregadero|grifo|vitrina|[se][+-])$/.test(x) || ids.has(x));
     for (const k of Object.keys(p.acabados.base)) if (!vive(k)) delete p.acabados.base[k]; for (const d of ['formas', 'tiradores', 'cristales']) for (const k of Object.keys(p.acabados[d] || {})) if (!vive(k)) delete p.acabados[d][k]; p.acabados.zonas = p.acabados.zonas.filter(z => ids.has(z.est) && vive(z.sup)); return p;
   }
   const CARGAS = ['sin confirmar', 'de carga', 'no de carga'];
@@ -584,6 +585,7 @@ const Geo = (() => {
     for (const w of p.muros) { id(w); muros.add(w.id); exige(par(w.a) && par(w.b) && num(w.grosor) && w.grosor > 0 && dist(w.a, w.b) > .001 && TIPOS_MURO.includes(w.tipo), 'Archivo dañado: muro.'); w.crece = Math.sign(w.crece) || 0; if (!CARGAS.includes(w.carga)) w.carga = 'sin confirmar'; if (!(num(w.alto) && w.alto > 0)) delete w.alto; }
     for (const h of p.huecos) { id(h); h.nombre = texto(h.nombre); exige(muros.has(h.muro) && num(h.pos) && num(h.ancho) && h.ancho > 0 && TIPOS_HUECO.includes(h.tipo), 'Archivo dañado: hueco.'); completarHueco(h); if (!num(h.alto)) h.alto = null; if (!num(h.antepecho)) h.antepecho = null; }
     for (const b of p.bloques) { id(b); b.nombre = texto(b.nombre); exige([b.x, b.y, b.ancho, b.fondo].every(num) && b.ancho > 0 && b.fondo > 0 && TIPOS_BLOQUE.includes(b.tipo), 'Archivo dañado: elemento.'); if (!num(b.giro)) b.giro = 0; const q = b.tipo === 'armario' && limpiarPuertas(b.puertas); if (q) b.puertas = q; else delete b.puertas; const d = b.tipo === 'armario' && Dentro().limpiar(b.interior); if (d) b.interior = d; else delete b.interior; const k = b.tipo === 'cocina' && Fogon().limpiar(b.cocina); exige(b.tipo !== 'cocina' || k, 'Archivo dañado: mueble de cocina.'); if (k) b.cocina = k; else delete b.cocina; }
+    if (p.objetos !== undefined) p.objetos = Cosas().limpiar(p.objetos, new Set(p.bloques.map(b => b.id)));
     p.estancias.forEach((r, i) => { exige(par(r.centro), 'Archivo dañado: estancia.'); r.id = 'R' + (i + 1); r.nombre = texto(r.nombre) || 'Estancia'; for (const k of ['poligono', 'area', 'medidas']) delete r[k]; if (!(r.real && typeof r.real === 'object')) delete r.real; });
     for (const c of p.cotas) { exige(par(c.a) && par(c.b), 'Archivo dañado: cota.'); c.texto = texto(c.texto); }
     return separarFrentes(p);

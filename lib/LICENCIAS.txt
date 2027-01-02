@@ -45,3 +45,74 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+
+lib/objetos: objetos sueltos, simplificados y con las imágenes reducidas para este editor
+
+Modelos de Google Research, «Google Scanned Objects», con licencia Creative Commons Attribution 4.0
+(https://creativecommons.org/licenses/by/4.0/). Origen: https://app.gazebosim.org/GoogleResearch
+Cambios: menos polígonos, imágenes más pequeñas, sombra propia calculada y otro formato de archivo.
+  cafetera: Black_Decker_CM2035B_12Cup_Thermal_Coffeemaker
+  tostadora2: Black_and_Decker_TR3500SD_2Slice_Toaster
+  tostadora4: Black_Decker_Stainless_Steel_Toaster_4_Slice
+  olla_programable: TriStar_Products_PPC_Power_Pressure_Cooker_XL_in_Black
+  espumador: Aroma_Stainless_Steel_Milk_Frother_2_Cup
+  cuchillos: JA_Henckels_International_Premio_Cutlery_Block_Set_14Piece
+  bote_blanco: BIA_Cordon_Bleu_White_Porcelain_Utensil_Holder_900028
+  sarten: Chefmate_8_Frypan
+  fuente_horno: Corningware_CW_by_Corningware_3qt_Oblong_Casserole_Dish_Blue
+  molde: Nordic_Ware_Original_Bundt_Pan
+  taza: Threshold_Porcelain_Coffee_Mug_All_Over_Bead_White
+  taza_verde: Cole_Hardware_Mug_Classic_Blue
+  tetera: Threshold_Porcelain_Teapot_White
+  jarra: Threshold_Porcelain_Pitcher_White
+  plato: Threshold_Bistro_Ceramic_Dinner_Plate_Ruby_Ring
+  plato_cuadrado: Threshold_Dinner_Plate_Square_Rim_White_Porcelain
+  bandeja: Threshold_Tray_Rectangle_Porcelain
+  tazon: Threshold_Bead_Cereal_Bowl_White
+  tazon_dibujo: Now_Designs_Bowl_Akita_Black
+  tazon_amarillo: Cole_Hardware_Bowl_Scirocco_YellowBlue
+  cuenco_pie: Calphalon_Kitchen_Essentials_12_Cast_Iron_Fry_Pan_Black
+  ensaladera: Threshold_Porcelain_Serving_Bowl_Coupe_White
+  mantequillera: Cole_Hardware_Butter_Dish_Square_Red
+  escurreplatos: Room_Essentials_Dish_Drainer_Collapsible_White
+  pano_rayas: Cole_Hardware_Dishtowel_Stripe
+  pano_gris: Tag_Dishtowel_Waffle_Gray_Checks_18_x_26
+  pano_azul: Cole_Hardware_Dishtowel_Blue
+  cesta: Threshold_Basket_Natural_Finish_Fabric_Liner_Small
+
+Modelos de Poly Haven (https://polyhaven.com), de dominio público (CC0):
+  hervidor_antiguo: vintage_electric_kettle
+  microondas_antiguo: vintage_microwave
+  tabla: wooden_cutting_board
+  cuchara: wooden_spoon
+  sarten_laton: brass_pan_01
+  olla_laton: brass_pot_01
+  cazuela_laton: brass_pot_02
+  olla_esmaltada: pot_enamel_01
+  tetera_flores: tea_set_01
+  jarra_flores: jug_01
+  lechera: metal_jug
+  cuenco_madera: wooden_bowl_01
+  platanos: bananas
+  manzana: food_apple_01
+  peras: food_pears_asian_01
+  limon: lemon
+  lima: food_lime_01
+  aguacate: food_avocado_01
+  granada: food_pomegranate_01
+  cebolla: yellow_onion
+  cruasan: croissant
+  panecillos: hamburger_buns
+  tarta_zanahoria: carrot_cake
+  tarta_chocolate: strawberry_chocolate_cake
+  vino: wine_bottles_01
+  limpiador: all_purpose_cleaner
+  limpiador_botella: multi_cleaner_bottle
+  cesta_mimbre: wicker_basket_01
+  planta: potted_plant_04
+  florero: ceramic_vase_01
+  florero_alto: ceramic_vase_03
+
+El resto de objetos se ha modelado para este editor.
+Las marcas que puedan verse en los objetos escaneados son de sus dueños; no hay relación con ellas.

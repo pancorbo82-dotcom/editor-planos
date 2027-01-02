@@ -27,7 +27,7 @@
     <div id="luz" class="panel" hidden></div>
     <div id="andar" aria-hidden="true" hidden><i></i></div>
     <svg id="mini" role="img" aria-label="Dónde estás en el plano. Toca para colocarte en otro punto." hidden></svg>
-    <div id="mando3d"><select id="lugar" aria-label="Desde dónde mirar"></select><button id="techo3d" aria-pressed="false">Techo</button><button id="verPintura" aria-expanded="false" aria-controls="luz">Pintar</button><button id="verExterior" aria-expanded="false" aria-controls="luz">Exterior</button><button id="verLuz" aria-expanded="false" aria-controls="luz">Luz</button></div>
+    <div id="mando3d"><select id="lugar" aria-label="Desde dónde mirar"></select><button id="techo3d" aria-pressed="false">Techo</button><button id="verPintura" aria-expanded="false" aria-controls="luz">Pintar</button><button id="verObjetos" aria-expanded="false" aria-controls="luz">Objetos</button><button id="verExterior" aria-expanded="false" aria-controls="luz">Exterior</button><button id="verLuz" aria-expanded="false" aria-controls="luz">Luz</button></div>
   </section>
   <section id="vacio" hidden>
     <h2>Empieza un plano</h2>
@@ -53,6 +53,7 @@
 <dialog id="dialogo"><p></p><form method="dialog"></form></dialog>
 <script src="interiores.js"></script>
 <script src="cocina.js"></script>
+<script src="objetos.js"></script>
 <script src="geometria.js"></script>
 <script src="volumen.js"></script>
 <script src="luz.js"></script>
@@ -63,9 +64,11 @@
 <script src="cristales.js"></script>
 <script src="formas.js"></script>
 <script src="acabados.js"></script>
+<script src="objetos3d.js"></script>
 <script src="vista3d.js"></script>
 <script src="datos.js"></script>
 <script src="cocina-ui.js"></script>
+<script src="objetos-ui.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

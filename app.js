@@ -21,7 +21,7 @@ const MODELOS = {
     ['Plegable', { apertura: 'plegable', hojas: 3 }, 1.8], ['Basculante', { apertura: 'basculante', hojas: 1 }, .6], ['Proyectante', { apertura: 'proyectante', hojas: 1 }, .6], ['Guillotina', { apertura: 'guillotina', hojas: 1 }, .8], ['Fija', { apertura: 'fija', hojas: 1 }, 1]] };
 const NUEVO = { puerta: .825, ventana: 1.2, paso: .8, pilar: [.3, .3], conducto: [.4, .3], chimenea: [.9, .55], armario: [1.2, .6] };
 const CAPAS = [['cotas', 'Cotas del plano original', true], ['nombres', 'Estancias y superficies', true], ['huecos', 'Medidas de puertas y ventanas', true],
-  ['muros', 'Longitud de muros', false], ['carga', 'Colorear muros por función', false], ['armarios', 'Armarios', true], ['chimenea', 'Chimenea', true], ['pilares', 'Pilares y conductos', true], ['cocina', 'Cocina', true]];
+  ['muros', 'Longitud de muros', false], ['carga', 'Colorear muros por función', false], ['armarios', 'Armarios', true], ['chimenea', 'Chimenea', true], ['pilares', 'Pilares y conductos', true], ['cocina', 'Cocina', true], ['objetos', 'Objetos', true]];
 const capas = Object.fromEntries(CAPAS.map(([k, , v]) => [k, v]));
 const ANADIR = [['muro', 'Muro'], ['puerta', 'Puerta'], ['ventana', 'Ventana'], ['paso', 'Paso sin puerta'], ['armario', 'Armario'], ['cocina', 'Cocina'], ['pilar', 'Pilar'], ['conducto', 'Conducto'], ['chimenea', 'Chimenea'], ['estancia', 'Nombre de estancia']];
 const AYUDA = { elegir: 'Toca un elemento para elegirlo y arrástralo para moverlo.', muro: 'Arrastra de un punto a otro. Vale cualquier ángulo y se pega a los muros cercanos.', puerta: 'Toca el muro donde va la puerta.', ventana: 'Toca el muro donde va la ventana.', paso: 'Toca el muro donde va el paso.', estancia: 'Toca dentro de la estancia para ponerle nombre.' };
@@ -284,6 +284,7 @@ function dibujar() {
     const q = rectBloque(b); el('polygon', { points: pts(q), class: clase(b.tipo, b.id), 'data-id': b.id }, gb);
     if (b.tipo === 'armario') { const { u, v } = ejesBloque(b), x = mas(q[3], v, -.06), y = mas(q[2], v, -.06); pintarHojas(b.puertas?.modo === 'corredera' ? x : q[3], u, v, b.ancho, b, gb); if (b.puertas?.modo !== 'corredera') el('line', { x1: x[0], y1: x[1], x2: y[0], y2: y[1], class: 'trazo frente' }, gb); }
   }
+  if (capas.objetos) dibujarObjetos(el('g', { 'pointer-events': 'none' }, svg));
   if (capas.muros && cerca) for (const w of muros) {
     const { L, d, n, lo, hi } = eje(w);
     if (L * k > 36) texto(mas(mas(w.a, d, L / 2), n, (lo + hi) / 2), (w.aprox ? '≈ ' : '') + coma(Geo.libre(w, muros)), 't-muro', px(10, .14), vertical(d));
@@ -809,7 +810,7 @@ function pintarMini() { // plano pequeño para saber dónde estás y colocarte
   { const a = exterior().norte * Math.PI / 180, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, k = Math.min((x1 - x0) / 2 / Math.max(.01, Math.abs(Math.sin(a))), (y1 - y0) / 2 / Math.max(.01, Math.abs(Math.cos(a)))) - .6; el('text', { x: cx + Math.sin(a) * k, y: cy - Math.cos(a) * k }, M, 'N'); }
   const g = el('g', {}, M); el('path', { d: 'M0 0L-1.3 -2.4Q0 -3.1 1.3 -2.4Z', class: 've' }, g); el('circle', { r: .42, class: 'yo' }, g);
 }
-function cerrarLuz() { dejarPintura(); $('luz').hidden = true; for (const b of ['verLuz', 'verExterior', 'verPintura']) $(b).setAttribute('aria-expanded', 'false'); }
+function cerrarLuz() { dejarPintura(); dejarObjetos(); $('luz').hidden = true; for (const b of ['verLuz', 'verExterior', 'verPintura', 'verObjetos']) $(b).setAttribute('aria-expanded', 'false'); }
 function panel3d(boton, titulo) { cerrarLuz(); const P = $('luz'); P.replaceChildren(); cerrar(P, cerrarLuz); html('h2', titulo, P); P.hidden = false; $(boton).setAttribute('aria-expanded', 'true'); return P; }
 let relojExterior = 0;
 function cambiarExterior(c) { Object.assign(exterior(), c); Vista3D.ajustar(c); if ('norte' in c) pintarMini(); clearTimeout(relojExterior); relojExterior = setTimeout(guardar, 400); }
@@ -952,7 +953,7 @@ function marcarEsquina(c, punto) {
 }
 const duracion = s => s < 90 ? Math.max(1, Math.round(s)) + ' s' : Math.round(s / 60) + ' min';
 async function calcularLuz() {
-  const P = $('luz'), t = turno3d, [, pasadas, lado] = CALIDADES[calidad3d]; P.querySelectorAll('input,select').forEach(x => { x.disabled = true; }); const f = P.querySelector('.fila'); f.replaceChildren(); P.querySelector('.aviso')?.remove(); P.querySelector('.cerrar').hidden = true; $('verExterior').disabled = $('verPintura').disabled = true;
+  const P = $('luz'), t = turno3d, [, pasadas, lado] = CALIDADES[calidad3d]; P.querySelectorAll('input,select').forEach(x => { x.disabled = true; }); const f = P.querySelector('.fila'); f.replaceChildren(); P.querySelector('.aviso')?.remove(); P.querySelector('.cerrar').hidden = true; $('verExterior').disabled = $('verPintura').disabled = $('verObjetos').disabled = true;
   const b = document.createElement('progress'); b.max = 1; b.value = 0; b.setAttribute('aria-label', 'Avance del cálculo'); f.before(b); const d = html('p', 'Preparando…', P, 'ayuda'); d.id = 'luz-avance'; f.before(d); boton('Parar y quedarme con esto', f, () => Vista3D.parar()).id = 'parar';
   let fin = '', q = null, bloqueo = null; navigator.wakeLock?.request('screen').then(x => { bloqueo = x; if (fin) x.release(); }).catch(() => { /* la pantalla puede apagarse */ });
   try {
@@ -960,14 +961,14 @@ async function calcularLuz() {
     const bien = await Vista3D.calcular({ pasadas, lado }, x => { q = x; b.value = x.parte; d.textContent = (x.parte * 100).toFixed(x.parte < .1 ? 1 : 0) + ' %' + (x.s > 3 && x.parte > 0 ? '. Quedan unos ' + duracion(x.s / x.parte * (1 - x.parte)) : '') + '. Puedes seguir moviéndote.'; });
     fin = bien ? 'Luz calculada en ' + duracion(q.s) + ' con ' + q.nucleos + (q.nucleos === 1 ? ' núcleo' : ' núcleos') + ' (' + q.pasada + ' pasadas, imagen de ' + q.N + '). Si cambias el exterior o el plano, hay que calcularla otra vez.' : 'Se ha parado antes de tener un primer resultado.';
   } catch (e) { fin = 'No se ha podido calcular la luz. La vista normal sigue funcionando. (' + (e?.message || e) + ')'; console.warn(e); }
-  bloqueo?.release().catch(() => {}); $('verExterior').disabled = $('verPintura').disabled = false; if (t === turno3d && en3d) pintarLuz(fin);
+  bloqueo?.release().catch(() => {}); $('verExterior').disabled = $('verPintura').disabled = $('verObjetos').disabled = false; if (t === turno3d && en3d) pintarLuz(fin);
 }
 $('ver3d').onclick = () => ver3d(!en3d); $('lugar').onchange = e => { e.target.value ? Vista3D.irA(e.target.value) : Vista3D.fuera(); Vista3D.estado?.lona.focus(); };
 $('mini').onpointerdown = $('mini').onpointermove = e => { if (e.type === 'pointermove' && !e.buttons) return; e.preventDefault(); const p = new DOMPoint(e.clientX, e.clientY).matrixTransform($('mini').getScreenCTM().inverse()); Vista3D.ponerse(p.x, p.y); };
 { const A = $('andar'), i = A.firstElementChild, mueve = e => { const b = A.getBoundingClientRect(), R = b.width / 2; let x = (e.clientX - b.left - R) / (R * .75), y = (e.clientY - b.top - R) / (R * .75); const k = Math.hypot(x, y); if (k > 1) { x /= k; y /= k; } if (k < .12) x = y = 0; i.style.transform = 'translate(' + x * R * .6 + 'px,' + y * R * .6 + 'px)'; Vista3D.mover(x, y); }, suelta = () => { i.style.transform = ''; Vista3D.mover(0, 0); };
   A.onpointerdown = e => { e.preventDefault(); A.setPointerCapture(e.pointerId); mueve(e); }; A.onpointermove = e => { if (A.hasPointerCapture(e.pointerId)) mueve(e); }; A.onlostpointercapture = suelta; }
 $('techo3d').onclick = e => { const si = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', String(si)); Vista3D.ajustar({ techo: si }); };
-for (const [b, pinta] of [['verLuz', () => pintarLuz()], ['verExterior', pintarExterior], ['verPintura', empezarPintura]]) $(b).onclick = () => { if (!Vista3D.estado || Vista3D.estado.calculando) return; if ($(b).getAttribute('aria-expanded') === 'true') cerrarLuz(); else { cerrarPaneles(); pinta(); } };
+for (const [b, pinta] of [['verLuz', () => pintarLuz()], ['verExterior', pintarExterior], ['verPintura', empezarPintura], ['verObjetos', empezarObjetos]]) $(b).onclick = () => { if (!Vista3D.estado || Vista3D.estado.calculando) return; if ($(b).getAttribute('aria-expanded') === 'true') cerrarLuz(); else { cerrarPaneles(); pinta(); } };
 addEventListener('keydown', e => {
   if (!modo || $('dialogo').open || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
   const k = e.key.toLowerCase();

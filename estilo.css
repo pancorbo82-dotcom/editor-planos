@@ -69,11 +69,12 @@ dialog::backdrop{background:#0007}dialog p{margin:0 0 16px;white-space:pre-line}
 #modelos{display:flex;gap:8px;overflow-x:auto;margin:0 -16px;padding:4px 16px 8px}#modelos button{flex:none;width:84px;padding:6px 4px;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:.72rem;line-height:1.15;background:#fff;color:inherit;border:1px solid var(--linea);border-radius:8px}#modelos button[aria-pressed=true]{outline:3px solid #e39a1d;font-weight:600}#modelos svg{height:92px;width:60px}
 #modelos canvas{width:72px;height:72px}#cristales,#metales{display:grid;grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:8px;margin:4px 0}#cristales button,#metales button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:4px;min-width:0;font-size:.72rem;line-height:1.15;background:#fff;color:inherit;border:1px solid var(--linea);border-radius:8px}#cristales canvas{width:100%;height:62px;object-fit:cover;border-radius:4px}#metales span{width:34px;height:34px;border-radius:50%;border:1px solid #0003}#cristales button[aria-pressed=true],#metales button[aria-pressed=true]{outline:3px solid #e39a1d;font-weight:600}
 #luz .cerrar{z-index:3}
+#bisagras{display:flex;gap:4px;overflow-x:auto;padding:4px 2px}#bisagras button{flex:1 0 44px;min-height:64px;padding:2px;background:#fff;color:inherit;border:1px solid var(--linea)}#bisagras svg{width:100%;height:56px;display:block}
 /* plano */
 .suelo{fill:#fff}.suelo{stroke:#fff;stroke-width:.012}.hueco-suelo{fill:#fff}
 .fachada{fill:#25333c}.separacion{fill:#7a4a2a}.tabique{fill:#55656f}.barandilla{fill:#9fb0b8}
 .resalte{fill:#25333c}.pilar{fill:#b9a98f;stroke:#5e5037;stroke-width:.03}.conducto{fill:#c9d6db;stroke:#55656f;stroke-width:.03}.chimenea{fill:#f0d9c8;stroke:#7a4a2a;stroke-width:.03}
-.trazo{fill:none;stroke:#25333c;stroke-width:.03}.arco{stroke-width:.015}.vidrio{stroke:var(--cota);stroke-width:.03}.frente{stroke:#55656f;stroke-dasharray:.1 .07;stroke-width:.03}
+.trazo{fill:none;stroke:#25333c;stroke-width:.03}.arco{stroke-width:.015}.vidrio{stroke:var(--cota);stroke-width:.03}.frente{stroke:#55656f;stroke-dasharray:.1 .07;stroke-width:.03}.frente.corre{stroke-dasharray:none}.hojas{stroke:#55656f;stroke-width:.018;stroke-dasharray:none}
 .cota{stroke:var(--cota);stroke-width:.02;fill:none}
 text{font-family:system-ui,sans-serif;text-anchor:middle;dominant-baseline:central;pointer-events:none;paint-order:stroke;stroke:#fff;stroke-width:.18em;stroke-linejoin:round;fill:var(--tinta)}
 .t-cota{fill:var(--cota);stroke:var(--papel);stroke-width:.6em;font-weight:600}.t-hueco{fill:var(--cota)}.t-muro{fill:#8a3c12}.t-medida{fill:var(--suave)}.t-nombre{font-weight:600}

@@ -135,11 +135,22 @@ const Volumen = (() => {
       const a = G.mas(o, d, m); vidrios.push({ o: [a[0], z0 + m, a[1]], U: [d[0], 0, d[1]], w: L - 2 * m, h: z1 - z0 - 2 * m, el: el?.el }); pon(L - m / 2);
     }
     const nombradas = new Set(plan.estancias.map(r => G.recinto(g, r.centro)?.n)), ve = l => [...new Set(l.map(p => region(...p)).filter(r => r > 1))], perp = u => [-u[1], u[0]];
+    let empotrados = null;
+    function frontal(o, der, fuera, L, puertas, z0, z1, lados) { // puertas de un armario: o, esquina izquierda vista de frente; lados: por dónde se agarran (1 delante, -1 detrás)
+      const corre = puertas?.modo === 'corredera', H = G.hojasArmario(puertas, L), izq = [-der[0], -der[1]], r = corre ? .025 : 0, E = corre ? .018 : .024;
+      if (corre) { pieza(o, der, fuera, 0, L, -.004, .05, z1 - r, z1, 'armario', 0); pieza(o, der, fuera, 0, L, 0, .046, z0, z0 + .008, 'armario', 0); z0 += .01; z1 -= r; }
+      H.forEach((h, i) => {
+        const k0 = caras.length, t = h.plano ? .03 : 0, m = corre ? 0 : .002; pieza(o, der, fuera, h.x0 + m, h.x1 - m, t, t + E, z0, z1, 'armario', 0, 1);
+        const enIzq = corre ? i < H.length / 2 && !(i === H.length - 1) : h.b === 'd', x = enIzq ? h.x0 + (corre ? i ? .1 : .06 : .04) : h.x1 - (corre ? i < H.length - 1 ? .1 : .06 : .04);
+        for (const s of lados) ancla('asa', '', G.mas(G.mas(o, der, x), fuera, s > 0 ? t + E : t), 1.05, enIzq ? der : izq, [fuera[0] * s, fuera[1] * s], k0, corre ? 'unerorect' : 'ninguno');
+      });
+    }
     for (const h of plan.huecos) {
       const w = plan.muros.find(q => q.id === h.muro); if (!w || h.tipo === 'paso') continue;
       const { d, n, lo, hi } = G.eje(w), { z0, z1 } = huecos.get(h.id), o = G.mas(w.a, d, h.pos), A = h.ancho, c = (lo + hi) / 2, men = [-d[0], -d[1]];
       const medio = G.mas(o, d, A / 2), regs = ve([G.mas(medio, n, lo - .05), G.mas(medio, n, hi + .05)]), anota = (...cats) => { elementos.set(h.id, { cats, regs, tipo: h.tipo, nombre: h.nombre || '' }); el = { el: h.id, cat: cats[0] }; };
-      if (h.tipo === 'frente') { anota('armario'); const N = Math.max(1, Math.round(A / .5)), l = A / N, p = G.mas(o, n, c); const dan = [[-1, lo - .05], [1, hi + .05]].filter(([, t]) => nombradas.has(region(...G.mas(medio, n, t)))), L = dan.length ? dan : [[-1], [1]]; for (let i = 0; i < N; i++) { const k0 = caras.length; pieza(p, d, n, i * l + .002, (i + 1) * l - .002, -.012, .012, .01, z1 - .004, 'armario', 0, 1); const fin = N === 1 || i % 2 === 0; for (const [s] of L) ancla('asa', '', G.mas(G.mas(p, d, fin ? (i + 1) * l - .04 : i * l + .04), n, s * .012), 1.05, fin ? men : d, [n[0] * s, n[1] * s], k0, 'ninguno'); } el = null; continue; }
+      if (h.tipo === 'frente') { anota('armario'); const dan = [[-1, lo - .05], [1, hi + .05]].filter(([, t]) => nombradas.has(region(...G.mas(medio, n, t)))).map(([s]) => s), x = (empotrados ||= G.armarios(plan)).find(x => x.h.id === h.id), { v } = G.ejesBloque(x.b), s = v[0] * n[0] + v[1] * n[1] > 0 ? 1 : -1, fuera = [n[0] * s, n[1] * s], der = [fuera[1], -fuera[0]], corre = h.puertas?.modo === 'corredera';
+        frontal(G.mas(G.mas(d[0] * der[0] + d[1] * der[1] > 0 ? o : G.mas(o, d, A), n, c), fuera, corre ? -.02 : -.012), der, fuera, A, h.puertas, .01, z1 - .004, dan.length ? dan.map(q => q * s) : [1]); el = null; continue; }
       const cristal = h.tipo === 'ventana' || G.CRISTAL.includes(h.material), metalico = ['aluminio', 'pvc'].includes(h.material) || h.tipo === 'ventana' && h.material !== 'madera';
       const mat = h.material === 'aluminio' ? 'aluminio' : metalico ? 'pvc' : 'puerta', f = h.tipo === 'ventana' ? .05 : .035, g0 = h.tipo === 'ventana' ? c - .035 : lo - .008, g1 = h.tipo === 'ventana' ? c + .035 : hi + .008;
       if (h.tipo === 'ventana' || metalico) anota('ventana'); else { anota('puerta', 'marco'); el.cat = 'marco'; }
@@ -165,9 +176,9 @@ const Volumen = (() => {
     }
     el = null;
     for (const b of plan.bloques) if (b.tipo === 'armario') { // hojas marcadas en el frente
-      const { c, u, v } = G.ejesBloque(b), N = Math.max(1, Math.round(b.ancho / .5)), l = b.ancho / N, p = G.mas(G.mas(c, u, -b.ancho / 2), v, b.fondo / 2), z = Math.min(ALTO.armario, H), a = b.ancho / 2 + .05, k = b.fondo / 2 + .05;
+      const { c, u, v } = G.ejesBloque(b), p = G.mas(G.mas(c, u, -b.ancho / 2), v, b.fondo / 2), z = Math.min(ALTO.armario, H), a = b.ancho / 2 + .05, k = b.fondo / 2 + .05;
       elementos.set(b.id, { cats: ['armario'], regs: ve([G.mas(c, v, k), G.mas(c, v, -k), G.mas(c, u, a), G.mas(c, u, -a)]), tipo: 'armario', nombre: b.nombre || '' }); el = { el: b.id, cat: 'armario' };
-      for (let i = 0; i < N; i++) { const k0 = caras.length, fin = N === 1 || i % 2 === 0; pieza(p, u, v, i * l + .002, (i + 1) * l - .002, 0, .02, .06, z - .02, 'armario', 0, 1); ancla('asa', '', G.mas(G.mas(p, u, fin ? (i + 1) * l - .04 : i * l + .04), v, .02), 1.05, fin ? [-u[0], -u[1]] : u, v, k0, 'ninguno'); }
+      frontal(p, u, v, b.ancho, b.puertas, .06, z - .02, [1]);
     }
     el = null;
 

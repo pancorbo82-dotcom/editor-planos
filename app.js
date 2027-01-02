@@ -261,13 +261,17 @@ function dibujar() {
   const texto = (p, t, cl, tam, giro) => el('text', { x: p[0], y: p[1], class: cl, 'font-size': tam, ...(giro ? { transform: `rotate(${giro} ${p[0]} ${p[1]})` } : {}) }, gt, t);
   const vertical = d => { let a = Math.atan2(d[1], d[0]) * 180 / Math.PI; if (a >= 89.9) a -= 180; if (a < -90.1) a += 180; return a; };
 
+  let empotrados = null; function pintarHojas(o, der, v, L, e, g) { // correderas: cada hoja en su carril; abatibles: hacia dónde abren, solo al elegir el armario
+    const S = (a, b, c) => el('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], class: c }, g); if (e.puertas?.modo === 'corredera') { for (const h of Geo.hojasArmario(e.puertas, L)) { const t = h.plano ? .025 : -.025; S(mas(mas(o, der, h.x0), v, t), mas(mas(o, der, h.x1), v, t), 'trazo frente corre'); } return; }
+    if (modo && e.id === elegido) for (const h of Geo.hojasArmario(e.puertas, L)) { const l = h.x1 - h.x0, c = mas(o, der, h.b === 'i' ? h.x0 : h.x1), s = h.b === 'i' ? 1 : -1, P = [0, 15, 30, 45, 60, 75, 90].map(a => mas(mas(c, der, s * l * Math.cos(a * Math.PI / 180)), v, l * Math.sin(a * Math.PI / 180))); S(c, P[6], 'trazo hojas'); el('polyline', { points: pts(P), class: 'trazo arco hojas' }, g); }
+  }
   for (const h of plan.huecos) {
     const w = porId.get(h.muro); if (!w) continue;
     const { d, n, lo, hi } = eje(w), p = mas(w.a, d, h.pos), q = mas(p, d, h.ancho), c = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
     const e = .012, g = el('g', { 'data-id': h.id }, gh), linea = (a, b, cl) => el('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], class: cl }, g);
     el('polygon', { points: pts([mas(p, n, lo - e), mas(q, n, lo - e), mas(q, n, hi + e), mas(p, n, hi + e)]), class: clase('hueco-suelo', h.id) }, g);
     if (h.tipo === 'ventana') pintarVentana(h, p, d, n, lo, hi, g);
-    if (h.tipo === 'frente') { linea(p, q, 'trazo frente'); if (modo && h.id === elegido) linea(p, q, 'guia'); }
+    if (h.tipo === 'frente') { const corre = h.puertas?.modo === 'corredera', x = (corre || modo && h.id === elegido) && (empotrados ||= Geo.armarios(plan)).find(x => x.h.id === h.id); if (!corre) linea(p, q, 'trazo frente'); if (x) { const { v } = ejesBloque(x.b), der = [v[1], -v[0]]; pintarHojas(d[0] * der[0] + d[1] * der[1] > 0 ? p : q, der, v, h.ancho, h, g); } if (modo && h.id === elegido) linea(p, q, 'guia'); }
     if (h.tipo === 'puerta') pintarPuerta(h, p, d, n, lo, hi, g);
     if (capas.huecos && (cerca && h.tipo !== 'frente' || h.id === elegido)) {
       const lado = h.tipo === 'puerta' && h.apertura !== 'fija' ? -h.lado : (w.crece || 1) * (h.ancho < .5 ? -1 : 1); // huecos pequeños: rótulo dentro
@@ -277,7 +281,7 @@ function dibujar() {
   // Los resaltes van debajo: el hormigón de un pilar siempre queda a la vista.
   for (const b of [...plan.bloques].sort((a, c) => (c.tipo === 'resalte') - (a.tipo === 'resalte'))) if (bloqueVisible(b)) {
     const q = rectBloque(b); el('polygon', { points: pts(q), class: clase(b.tipo, b.id), 'data-id': b.id }, gb);
-    if (b.tipo === 'armario') { const { v } = ejesBloque(b), x = mas(q[3], v, -.06), y = mas(q[2], v, -.06); el('line', { x1: x[0], y1: x[1], x2: y[0], y2: y[1], class: 'trazo frente' }, gb); }
+    if (b.tipo === 'armario') { const { u, v } = ejesBloque(b), x = mas(q[3], v, -.06), y = mas(q[2], v, -.06); pintarHojas(b.puertas?.modo === 'corredera' ? x : q[3], u, v, b.ancho, b, gb); if (b.puertas?.modo !== 'corredera') el('line', { x1: x[0], y1: x[1], x2: y[0], y2: y[1], class: 'trazo frente' }, gb); }
   }
   if (capas.muros && cerca) for (const w of muros) {
     const { L, d, n, lo, hi } = eje(w);
@@ -605,6 +609,7 @@ function editarHueco(f, h) {
     }
   }
   campo(f, 'Ancho', cm(h.ancho), v => cambiar((x, p) => { const [a, b] = Geo.tramo(p, w, x.pos + x.ancho / 2, x.id), n = v / 100; if (n < .2 || n > b - a + .001) return false; x.pos = mm(Math.max(a, Math.min(b - n, x.pos + (x.ancho - n) / 2))); x.ancho = mm(n); x.aprox = false; }), 'cm');
+  if (h.tipo === 'frente') editarPuertas(f, h, h.ancho, cambiar);
   if (h.tipo !== 'frente') {
     const alturas = (alto, ante, c) => (alto || 0) + (ante || 0) > techo ? (nota('Supera la altura del techo: ' + m(techo) + '.'), ficha()) : cambiar(c);
     campo(f, 'Alto', h.alto ? cm(h.alto) : '', v => alturas(v / 100, h.antepecho, x => { x.alto = v ? mm(v / 100) : null; }), 'cm');
@@ -622,6 +627,14 @@ function editarHueco(f, h) {
   }
   if (h.tipo !== 'frente') campo(f, 'Nombre', h.nombre, v => cambiar(x => { x.nombre = v; }));
 }
+function editarPuertas(f, e, L, cambiar) { // puertas de un armario
+  const q = e.puertas || {}, corre = q.modo === 'corredera', H = Geo.hojasArmario(q, L), auto = Geo.hojasArmario({ modo: q.modo }, L).length, pon = o => cambiar(x => { const r = Geo.limpiarPuertas({ ...x.puertas, ...o }); if (r) x.puertas = r; else delete x.puertas; });
+  selector(f, 'Puertas del armario', [['abatible', 'Abatibles'], ['corredera', 'Correderas']], corre ? 'corredera' : 'abatible', v => pon({ modo: v, n: undefined, giros: undefined }));
+  selector(f, 'Número de hojas', [['', 'Automático (' + auto + ')'], ...Array.from({ length: corre ? 5 : 12 }, (_, i) => i + (corre ? 2 : 1)).map(n => [n, String(n)])], q.n || '', v => pon({ n: +v || undefined, giros: undefined }));
+  html('p', 'Cada hoja: ' + cm(L / H.length) + ' cm' + (corre ? ', y un poco más para que se solapen.' : '.') + (!corre && L / H.length > .6 ? ' Es ancha para una hoja abatible: lo habitual es no pasar de 60 cm.' : ''), f, 'ayuda'); if (corre) return;
+  html('p', 'Toca una hoja para cambiar el lado de la bisagra. El armario se ve de frente.', f, 'ayuda'); const R = html('div', '', f); R.id = 'bisagras';
+  H.forEach((h, i) => { const b = boton('', R, () => pon({ n: H.length, giros: H.map((k, j) => j === i ? (k.b === 'i' ? 'd' : 'i') : k.b).join('') })); b.setAttribute('aria-label', 'Hoja ' + (i + 1) + ': bisagra a la ' + (h.b === 'i' ? 'izquierda' : 'derecha')); const S = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), [x, y] = h.b === 'i' ? [3, 27] : [27, 3]; S.setAttribute('viewBox', '0 0 30 60'); S.innerHTML = `<path d="M3 3H27V57H3Z" fill="#eef2f4" stroke="#55656f"/><path d="M${y} 3L${x} 30L${y} 57" fill="none" stroke="#55656f" stroke-dasharray="3 2"/><circle cx="${y + (y > x ? -4 : 4)}" cy="30" r="1.8" fill="#55656f"/>`; b.append(S); });
+}
 const CAJON = { sitio: 'a ese lado no hay muro libre suficiente para esconder la hoja.', fino: 'el muro es demasiado fino. Una puerta empotrada pide una pared acabada de al menos 9 cm.', carga: 'está marcado como muro de carga. No se puede vaciar para esconder la hoja sin un proyecto técnico.',
   pilar: 'hay un pilar donde se escondería la hoja.', conducto: 'hay un conducto donde se escondería la hoja.', resalte: 'hay un resalte de estructura donde se escondería la hoja.' };
 function fichaCajon(f, h, w) {
@@ -638,6 +651,7 @@ function editarBloque(f, b) {
   campo(f, 'Ancho', cm(b.ancho), medida('ancho'), 'cm'); campo(f, 'Fondo', cm(b.fondo), medida('fondo'), 'cm');
   campo(f, 'Giro', coma(b.giro || 0, 1).replace(',0', ''), v => cambiar(x => { x.giro = v % 360; }), '°');
   boton('Girar 90°', html('div', '', f, 'fila'), () => cambiar(x => { x.giro = ((x.giro || 0) + 90) % 360; }));
+  if (b.tipo === 'armario') editarPuertas(f, b, b.ancho, cambiar);
   if (b.tipo !== 'armario') html('p', 'Tira de los puntos para cambiar el tamaño. Al acercarlo a un muro, se pega.', f, 'ayuda');
   if (['pilar', 'resalte'].includes(b.tipo)) html('p', 'Puede ser estructura. ' + ARQUITECTO, f, 'aviso');
 }
@@ -815,6 +829,7 @@ function pintarPintura() {
     html('h3', 'Metal', P); const C = html('div', '', P); C.id = 'metales'; for (const [n, m, x] of Tiradores.METALES) { const b = boton('', C, () => ponerAcabado({ m, c: x })); b.dataset.metal = n; b.setAttribute('aria-pressed', String(f.m === m && f.c === x)); const k = html('span', '', b); k.style.background = m === 'cromado' ? `linear-gradient(135deg,${x},#fff 42%,${x} 55%,#0003),${x}` : m === 'metalizado' ? `linear-gradient(135deg,#fff8,transparent 60%),${x}` : x; b.append(n); }
     html('h3', 'Otros acabados', P);
   }
+  if (t === 'armario' && !suelta) boton('Cambiar hojas o poner correderas', P, async () => { await ver3d(false); editar(true); elegido = c.el; refrescar(); });
   if (el && !suelta && vol3d().caras.some(k => k.el === c.el && k.frente) && pint.que !== 'marco') { // modelo de la hoja, aparte de su color
     html('h3', 'Modelo', P); const R = html('div', '', P), k0 = vol3d().caras.find(k => k.el === c.el && k.frente), tumbada = Math.abs(k0.U[1]) > .5, w = tumbada ? k0.h : k0.w, h = tumbada ? k0.w : k0.h, ya = Acabados.forma(plan, { ...c, cat: el.cats[0] }) || 'lisa'; R.id = 'modelos';
     for (const [id, n] of Formas.LISTA) { if (t === 'armario' && Formas.acristalado(id)) continue;

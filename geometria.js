@@ -418,7 +418,7 @@ const Geo = (() => {
         ancho = izq + der; centro = mas(m, e.d, (der - izq) / 2);
       }
       const f = [-e.n[0] * s, -e.n[1] * s], o = mas(centro, f, w.grosor / 2); fondo = mm(fondo + w.grosor); ancho = mm(ancho); // f: hacia dónde abre
-      Object.assign(x, { b: { tipo: 'armario', nombre: '', x: mm(o[0] - ancho / 2), y: mm(o[1] - fondo / 2), ancho, fondo, giro: Math.round(((Math.atan2(f[1], f[0]) * 180 / Math.PI - 90 + 360) % 360) * 100) / 100 } }); x.pol = rectBloque(x.b);
+      Object.assign(x, { b: { tipo: 'armario', nombre: '', x: mm(o[0] - ancho / 2), y: mm(o[1] - fondo / 2), ancho, fondo, giro: Math.round(((Math.atan2(f[1], f[0]) * 180 / Math.PI - 90 + 360) % 360) * 100) / 100, ...(h.puertas ? { puertas: { ...h.puertas } } : {}) } }); x.pol = rectBloque(x.b);
     }
     const frentes = new Set(l.map(x => x.w.id));
     for (const x of l) x.muros = new Set([x.w.id, ...p.muros.filter(m => { const q = [(m.a[0] + m.b[0]) / 2, (m.a[1] + m.b[1]) / 2]; return m.grupo === 'armario' && !frentes.has(m.id) && distPol(q, x.pol) <= .07 && l.every(y => y === x || distPol(q, y.pol) > .07); }).map(m => m.id)]);
@@ -434,6 +434,16 @@ const Geo = (() => {
     const p = copia(plan), x = armarioDe(p, id); if (!x) return null;
     const b = { id: nuevoId(p.bloques, 'E'), ...x.b }; p.bloques.push(b);
     return { plan: borrarMuros(p, x.muros), ids: [b.id] };
+  }
+  /* Puertas de un armario: puertas = { modo: 'corredera', n: hojas, giros: 'id…' }. Lo que falta es automático. Las hojas van de izquierda
+     a derecha, vistas de frente; b: dónde tiene la bisagra (i, d); plano: 0 detrás y 1 delante, en correderas. */
+  const HOJAS_ARMARIO = { abatible: [1, 12, .5], corredera: [2, 6, .9] }, SOLAPE = .03;
+  function hojasArmario(puertas, L) {
+    const q = puertas || {}, corre = q.modo === 'corredera', [min, max, l0] = HOJAS_ARMARIO[corre ? 'corredera' : 'abatible'], n = Math.max(min, Math.min(max, q.n || Math.round(L / l0))), l = L / n;
+    return Array.from({ length: n }, (_, i) => corre ? { x0: Math.max(0, i * l - SOLAPE / 2), x1: Math.min(L, (i + 1) * l + SOLAPE / 2), plano: i % 2 } : { x0: i * l, x1: (i + 1) * l, b: q.giros?.[i] || (i % 2 ? 'd' : 'i') });
+  }
+  function limpiarPuertas(q) {
+    if (!q || typeof q !== 'object') return null; const corre = q.modo === 'corredera', [min, max] = HOJAS_ARMARIO[corre ? 'corredera' : 'abatible'], n = Math.round(q.n), r = {}; if (corre) r.modo = 'corredera'; if (n >= min && n <= max) r.n = n; if (!corre && typeof q.giros === 'string' && /^[id]{1,12}$/.test(q.giros)) r.giros = q.giros; return Object.keys(r).length ? r : null;
   }
   // Cada armario con su propio frente: así cambiar el fondo de uno no afecta al de al lado.
   function separarFrentes(p) {
@@ -486,7 +496,7 @@ const Geo = (() => {
     }
     if (!atras) nuevo(hasta(pt(x[0], yB), lados[0].fondo, u), hasta(pt(x[1], yB), lados[1].fondo, u));
     const m = Math.min(.12, b.ancho / 6), ini = punto([pt(-A, yF)[0] - f.a[0], pt(-A, yF)[1] - f.a[1]], u);
-    const h = { id: nuevoId(p.huecos, 'H'), tipo: 'frente', nombre: '', muro: f.id, pos: mm(ini + m), ancho: mm(b.ancho - 2 * m), alto: null, antepecho: null }; p.huecos.push(h);
+    const h = { id: nuevoId(p.huecos, 'H'), tipo: 'frente', nombre: '', muro: f.id, pos: mm(ini + m), ancho: mm(b.ancho - 2 * m), alto: null, antepecho: null, ...(b.puertas ? { puertas: { ...b.puertas } } : {}) }; p.huecos.push(h);
     return { plan: p, id: h.id };
   }
   function borrarMuros(plan, ids) {
@@ -506,6 +516,7 @@ const Geo = (() => {
   }
   function completarHueco(h) {
     const A = APERTURAS[h.tipo], M = MATERIALES[h.tipo];
+    if (h.tipo === 'frente' && h.puertas) { h.puertas = limpiarPuertas(h.puertas); if (!h.puertas) delete h.puertas; } else delete h.puertas;
     if (!A) { delete h.apertura; delete h.material; delete h.hojas; return h; }
     if (!A.includes(h.apertura)) h.apertura = A[0]; if (!M.includes(h.material)) h.material = M[0];
     const H = hojasDe(h), n = Math.round(h.hojas) || (h.tipo === 'ventana' ? 2 : 1); h.hojas = H.reduce((a, b) => Math.abs(b - n) < Math.abs(a - n) ? b : a);
@@ -547,12 +558,12 @@ const Geo = (() => {
     const muros = new Set();
     for (const w of p.muros) { id(w); muros.add(w.id); exige(par(w.a) && par(w.b) && num(w.grosor) && w.grosor > 0 && dist(w.a, w.b) > .001 && TIPOS_MURO.includes(w.tipo), 'Archivo dañado: muro.'); w.crece = Math.sign(w.crece) || 0; if (!CARGAS.includes(w.carga)) w.carga = 'sin confirmar'; if (!(num(w.alto) && w.alto > 0)) delete w.alto; }
     for (const h of p.huecos) { id(h); h.nombre = texto(h.nombre); exige(muros.has(h.muro) && num(h.pos) && num(h.ancho) && h.ancho > 0 && TIPOS_HUECO.includes(h.tipo), 'Archivo dañado: hueco.'); completarHueco(h); if (!num(h.alto)) h.alto = null; if (!num(h.antepecho)) h.antepecho = null; }
-    for (const b of p.bloques) { id(b); b.nombre = texto(b.nombre); exige([b.x, b.y, b.ancho, b.fondo].every(num) && b.ancho > 0 && b.fondo > 0 && TIPOS_BLOQUE.includes(b.tipo), 'Archivo dañado: elemento.'); if (!num(b.giro)) b.giro = 0; }
+    for (const b of p.bloques) { id(b); b.nombre = texto(b.nombre); exige([b.x, b.y, b.ancho, b.fondo].every(num) && b.ancho > 0 && b.fondo > 0 && TIPOS_BLOQUE.includes(b.tipo), 'Archivo dañado: elemento.'); if (!num(b.giro)) b.giro = 0; const q = b.tipo === 'armario' && limpiarPuertas(b.puertas); if (q) b.puertas = q; else delete b.puertas; }
     p.estancias.forEach((r, i) => { exige(par(r.centro), 'Archivo dañado: estancia.'); r.id = 'R' + (i + 1); r.nombre = texto(r.nombre) || 'Estancia'; for (const k of ['poligono', 'area', 'medidas']) delete r[k]; if (!(r.real && typeof r.real === 'object')) delete r.real; });
     for (const c of p.cotas) { exige(par(c.a) && par(c.b), 'Archivo dañado: cota.'); c.texto = texto(c.texto); }
     return separarFrentes(p);
   }
   return { olvidar, limpiarAcabados, mas, punto, dist, mm, copia, eje, cuerpo, libre, angulo, cercano, distSeg, distPol, dentro, ejesBloque, rectBloque, polHueco, calcular, recinto, suelo, nuevoId, huecosDe, cabe,
-    motivo, delante, cruces, conflictos, cortarCruces, armarios, separarFrentes, cajon, moverMuro, moverGrupo, cortes, separar, vecino, unir, fijarArmario, alargar, llevarExtremo, girarMuro, iman, alinear, pegar, estirarBloque, tramo, armarioUnido, soltarArmario, borrarMuros, completarHueco, hojasDe, CRISTAL, validar, CARGAS, APERTURAS, MATERIALES };
+    motivo, delante, cruces, conflictos, cortarCruces, armarios, separarFrentes, cajon, moverMuro, moverGrupo, cortes, separar, vecino, unir, fijarArmario, alargar, llevarExtremo, girarMuro, iman, alinear, pegar, estirarBloque, tramo, armarioUnido, soltarArmario, borrarMuros, completarHueco, hojasDe, hojasArmario, limpiarPuertas, CRISTAL, validar, CARGAS, APERTURAS, MATERIALES };
 })();
 if (typeof module !== 'undefined') module.exports = Geo;

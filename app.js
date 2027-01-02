@@ -21,9 +21,9 @@ const MODELOS = {
     ['Plegable', { apertura: 'plegable', hojas: 3 }, 1.8], ['Basculante', { apertura: 'basculante', hojas: 1 }, .6], ['Proyectante', { apertura: 'proyectante', hojas: 1 }, .6], ['Guillotina', { apertura: 'guillotina', hojas: 1 }, .8], ['Fija', { apertura: 'fija', hojas: 1 }, 1]] };
 const NUEVO = { puerta: .825, ventana: 1.2, paso: .8, pilar: [.3, .3], conducto: [.4, .3], chimenea: [.9, .55], armario: [1.2, .6] };
 const CAPAS = [['cotas', 'Cotas del plano original', true], ['nombres', 'Estancias y superficies', true], ['huecos', 'Medidas de puertas y ventanas', true],
-  ['muros', 'Longitud de muros', false], ['carga', 'Colorear muros por función', false], ['armarios', 'Armarios', true], ['chimenea', 'Chimenea', true], ['pilares', 'Pilares y conductos', true], ['cocina', 'Cocina', true], ['objetos', 'Objetos', true]];
+  ['muros', 'Longitud de muros', false], ['carga', 'Colorear muros por función', false], ['armarios', 'Armarios', true], ['chimenea', 'Chimenea', true], ['pilares', 'Pilares y conductos', true], ['cocina', 'Cocina', true], ['objetos', 'Muebles y objetos', true]];
 const capas = Object.fromEntries(CAPAS.map(([k, , v]) => [k, v]));
-const ANADIR = [['muro', 'Muro'], ['puerta', 'Puerta'], ['ventana', 'Ventana'], ['paso', 'Paso sin puerta'], ['armario', 'Armario'], ['cocina', 'Cocina'], ['pilar', 'Pilar'], ['conducto', 'Conducto'], ['chimenea', 'Chimenea'], ['estancia', 'Nombre de estancia']];
+const ANADIR = [['muro', 'Muro'], ['puerta', 'Puerta'], ['ventana', 'Ventana'], ['paso', 'Paso sin puerta'], ['armario', 'Armario'], ['cocina', 'Cocina'], ['objeto', 'Muebles y objetos'], ['pilar', 'Pilar'], ['conducto', 'Conducto'], ['chimenea', 'Chimenea'], ['estancia', 'Nombre de estancia']];
 const AYUDA = { elegir: 'Toca un elemento para elegirlo y arrástralo para moverlo.', muro: 'Arrastra de un punto a otro. Vale cualquier ángulo y se pega a los muros cercanos.', puerta: 'Toca el muro donde va la puerta.', ventana: 'Toca el muro donde va la ventana.', paso: 'Toca el muro donde va el paso.', estancia: 'Toca dentro de la estancia para ponerle nombre.' };
 const ARQUITECTO = 'Un arquitecto debe confirmarlo antes de cualquier obra.';
 
@@ -57,7 +57,7 @@ function colocarNota() {
   const M = svg.getBoundingClientRect(), a = N.offsetHeight, l = N.offsetWidth, x0 = (M.width - l) / 2, f = $('ficha'), F = f.hidden || document.body.classList.contains('moviendo') ? null : f.getBoundingClientRect(), hoja = F && F.width > M.width * .8, k = escala();
   const abajo = M.height - 14 - a - (hoja ? M.bottom - F.top : 0), sitios = [['abajo', abajo], ['arriba', 14]], o = modo && buscar(elegido);
   const choca = (y, [p, q, r, s]) => Math.max(0, Math.min(x0 + l, r) - Math.max(x0, p)) * Math.max(0, Math.min(y + a, s) - Math.max(y, q));
-  const caja = o && (o.clase === 'bloque' ? rectBloque(o.e) : o.clase === 'hueco' ? barrido(o.e) : o.clase === 'muro' ? [o.e.a, o.e.b] : [o.e.centro]).map(p => [(p[0] - vista.x) * k, (p[1] - vista.y) * k]);
+  const caja = o && (o.clase === 'bloque' ? rectBloque(o.e) : o.clase === 'objeto' ? huellaDe(o.e) : o.clase === 'hueco' ? barrido(o.e) : o.clase === 'muro' ? [o.e.a, o.e.b] : [o.e.centro]).map(p => [(p[0] - vista.x) * k, (p[1] - vista.y) * k]);
   const coste = y => (cursor ? choca(y, [cursor[0] - 70, cursor[1] - 70, cursor[0] + 70, cursor[1] + 70]) * 4 : 0) + (caja ? choca(y, [Math.min(...caja.map(p => p[0])) - 25, Math.min(...caja.map(p => p[1])) - 25, Math.max(...caja.map(p => p[0])) + 25, Math.max(...caja.map(p => p[1])) + 25]) : 0);
   const v = sitios.map(([n, y]) => ({ n, y, c: coste(y) - (N.dataset.sitio === n ? 1 : 0) })).sort((p, q) => p.c - q.c)[0]; N.dataset.sitio = v.n; N.style.top = Math.max(8, v.y) + 'px';
 }
@@ -69,7 +69,7 @@ function asomar(p) {
   if (F.width > M.width * .8) vista.y += (y - (F.top - r)) / k; else vista.x -= (F.right + r - x) / k;
   dibujar(); colocarNota();
 }
-const centroDe = (id, p) => { const o = buscar(id); return !o ? null : o.clase === 'bloque' ? ejesBloque(o.e).c : o.clase === 'hueco' ? (q => [(q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2])(polHueco(o.e, plan.muros.find(w => w.id === o.e.muro))) : p; };
+const centroDe = (id, p) => { const o = buscar(id); return !o ? null : o.clase === 'objeto' ? (s => [s.x, s.y])(Objetos.sitio(o.e, plan)) : o.clase === 'bloque' ? ejesBloque(o.e).c : o.clase === 'hueco' ? (q => [(q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2])(polHueco(o.e, plan.muros.find(w => w.id === o.e.muro))) : p; };
 // Pregunta con botones; devuelve el valor elegido o null si se cierra.
 function preguntar(texto, opciones, campo) {
   const d = $('dialogo'), f = d.querySelector('form'); d.querySelector('p').textContent = texto; f.replaceChildren();
@@ -187,7 +187,7 @@ function rehacer() { if (adelante.length) { atras.push(plan); plan = adelante.po
 function variar(lista, id, cambio) { const p = Geo.copia(plan), e = p[lista].find(x => x.id === id); Geo.motivo(); return cambio(e, p) === false ? aplicar(null) : aplicar(p); }
 function buscar(id, p = plan) {
   if (!id || !p) return null;
-  for (const [lista, clase] of [['muros', 'muro'], ['huecos', 'hueco'], ['bloques', 'bloque'], ['estancias', 'estancia']]) { const e = p[lista].find(x => x.id === id); if (e) return { lista, clase, e }; }
+  for (const [lista, clase] of [['muros', 'muro'], ['huecos', 'hueco'], ['bloques', 'bloque'], ['estancias', 'estancia'], ['objetos', 'objeto']]) { const e = (p[lista] || []).find(x => x.id === id); if (e) return { lista, clase, e }; }
   return null;
 }
 const estructural = o => o.clase === 'muro' ? !LIGEROS.includes(o.e.tipo) && o.e.grupo !== 'armario' : o.clase === 'bloque' && ['pilar', 'resalte'].includes(o.e.tipo);
@@ -207,6 +207,7 @@ async function borrar() {
   if (estructural(o) && await preguntar('¿Borrar este elemento del plano?\n' + textoAviso(o), [['no', 'Cancelar'], ['si', 'Borrar']]) !== 'si') return;
   elegido = null;
   if (o.clase === 'muro') aplicar(Geo.borrarMuros(plan, new Set([o.e.id])));
+  else if (o.clase === 'objeto') return quitarCosa(o.e.id), $('nota').hidden && nota('Quitado. Puedes deshacerlo.');
   else { const p = Geo.copia(plan); p[o.lista] = p[o.lista].filter(x => x.id !== o.e.id); aplicar(p); }
   nota('Borrado. Puedes deshacerlo.');
 }
@@ -284,7 +285,7 @@ function dibujar() {
     const q = rectBloque(b); el('polygon', { points: pts(q), class: clase(b.tipo, b.id), 'data-id': b.id }, gb);
     if (b.tipo === 'armario') { const { u, v } = ejesBloque(b), x = mas(q[3], v, -.06), y = mas(q[2], v, -.06); pintarHojas(b.puertas?.modo === 'corredera' ? x : q[3], u, v, b.ancho, b, gb); if (b.puertas?.modo !== 'corredera') el('line', { x1: x[0], y1: x[1], x2: y[0], y2: y[1], class: 'trazo frente' }, gb); }
   }
-  if (capas.objetos) dibujarObjetos(el('g', { 'pointer-events': 'none' }, svg));
+  if (capas.objetos) dibujarObjetos(svg.insertBefore(el('g', { 'pointer-events': 'none' }, svg), gt), modo && elegido);
   if (capas.muros && cerca) for (const w of muros) {
     const { L, d, n, lo, hi } = eje(w);
     if (L * k > 36) texto(mas(mas(w.a, d, L / 2), n, (lo + hi) / 2), (w.aprox ? '≈ ' : '') + coma(Geo.libre(w, muros)), 't-muro', px(10, .14), vertical(d));
@@ -402,7 +403,7 @@ const metros = p => [vista.x + p[0] / escala(), vista.y + p[1] / escala()];
 
 /* ---------- elegir y arrastrar ---------- */
 const distElemento = (o, p) => o.clase === 'muro' ? distPol(p, cuerpo(o.e, plan.muros)) : o.clase === 'hueco' ? distPol(p, polHueco(o.e, plan.muros.find(w => w.id === o.e.muro)))
-  : o.clase === 'bloque' ? distPol(p, rectBloque(o.e)) : Math.max(0, Math.abs(p[0] - o.e.centro[0]) - 30 / escala(), Math.abs(p[1] - o.e.centro[1]) - 14 / escala());
+  : o.clase === 'bloque' ? distPol(p, rectBloque(o.e)) : o.clase === 'objeto' ? distPol(p, huellaDe(o.e)) : Math.max(0, Math.abs(p[0] - o.e.centro[0]) - 30 / escala(), Math.abs(p[1] - o.e.centro[1]) - 14 / escala());
 // Zona que barre la hoja: también sirve para elegir la puerta o la ventana.
 function barrido(h) {
   const w = plan.muros.find(x => x.id === h.muro), { d, n, lo, hi } = eje(w), p = mas(w.a, d, h.pos), q = mas(p, d, h.ancho), s = h.lado || 1, o = s > 0 ? hi : lo, A = h.ancho, f = ({ abatible: A / h.hojas * (h.desigual ? 4 / 3 : 1), oscilobatiente: A / h.hojas, vaiven: A / h.hojas, pivotante: A * .85, plegable: A / h.hojas * .87 })[h.apertura] || .12;
@@ -416,6 +417,7 @@ function tocar(p) {
   plan.bloques.filter(bloqueVisible).forEach(b => probar(b, distElemento({ clase: 'bloque', e: b }, p) + (b.tipo === 'resalte' ? 9 : b.tipo === 'armario' ? 5 : 0) / k));
   plan.huecos.filter(h => ids.has(h.muro)).forEach(h => { const d = distElemento({ clase: 'hueco', e: h }, p); probar(h, d * .6); if (h.tipo === 'puerta' || ['abatible', 'oscilobatiente', 'plegable'].includes(h.apertura)) probar(h, distPol(p, barrido(h)) + 7 / k); });
   muros.forEach(w => probar(w, distElemento({ clase: 'muro', e: w }, p) + 6 / k));
+  if (capas.objetos && !varios) (plan.objetos || []).forEach(o => { const t = Objetos.talla(o), d = distElemento({ clase: 'objeto', e: o }, p); if (d * k < 10) probar(o, d + (t[1] < .035 ? 7 / k : -(4 + 3 / (1 + t[0] * t[2])) / k)); }); // lo pequeño, antes que lo que tiene debajo
   if (capas.nombres) plan.estancias.forEach(r => probar(r, distElemento({ clase: 'estancia', e: r }, p) + 6 / k));
   return mejor;
 }
@@ -436,7 +438,7 @@ svg.addEventListener('pointerdown', e => {
       if (a && a.l < 20 / k) gesto = { tipo: 'asa', a, o, p, base: plan };
       else if (o && distElemento(o, p) < 20 / k) gesto = { tipo: 'mover', o, p, base: plan };
       else { // pilares, muebles, puertas y ventanas se arrastran directamente, sin elegirlos antes
-        o = buscar(tocar(p)); if (o && (o.clase === 'bloque' && o.e.tipo !== 'resalte' || o.clase === 'hueco') && distElemento(o, p) < 8 / k) gesto = { tipo: 'mover', o, p, base: plan, nuevo: true };
+        o = buscar(tocar(p)); if (o && (o.clase === 'bloque' && o.e.tipo !== 'resalte' || o.clase === 'hueco' || o.clase === 'objeto') && distElemento(o, p) < 8 / k) gesto = { tipo: 'mover', o, p, base: plan, nuevo: true };
       }
     }
   } else if (gesto && gesto.tipo !== 'vista') { if (gesto.base) plan = gesto.base; suelos = null; guia = unido = null; gesto = { tipo: 'vista', p }; movido = 99; } // segundo dedo: zoom
@@ -471,6 +473,7 @@ function arrastrar(p) {
       for (const c of [q + x.ancho / 2, medio]) { const [a, b] = Geo.tramo(nuevo, w, c, x.id); if (b - a >= x.ancho - .001) { x.pos = mm(Math.max(a, Math.min(b - x.ancho, q))); break; } }
     }
     else if (o.clase === 'bloque') { x.x = mm(x.x + Math.round(delta[0] * 100) / 100); x.y = mm(x.y + Math.round(delta[1] * 100) / 100); const r = x.cocina ? Geo.arrimar(x, nuevo, TIRA(), true) : Geo.pegar(x, nuevo.muros, TIRA()); Object.assign(x, r.b); if (r.pegado) unido = ejesBloque(x).c; }
+    else if (o.clase === 'objeto') { if (arrastrarCosa(nuevo, x.id, delta.map(v => Math.round(v * 100) / 100))) unido = centroDe(x.id); }
     else x.centro = [mm(x.centro[0] + delta[0]), mm(x.centro[1] + delta[1])];
   }
   g.tope = !nuevo ? porqueNo() : tope; if (nuevo) { plan = nuevo; suelos = null; }
@@ -497,11 +500,12 @@ function soltar(e) {
   if (g.base && movido > 6) {
     if (e.type !== 'pointerup' || plan === g.base) { plan = g.base; suelos = null; refrescar(); if (g.tope) nota(g.tope); return; }
     const hecho = plan; plan = g.base; const cambia = JSON.stringify(hecho) !== JSON.stringify(plan); suelos = null;
-    if (cambia) { const antes = plan; aplicar(hecho); g.tipo === 'grupo' ? avisarGrupo() : avisarMovimiento(g.o); if (g.tope) nota(g.tope); else avisarCorridas(antes); } else { refrescar(); if (g.tope) nota(g.tope); }
+    if (cambia) { const antes = plan; aplicar(hecho); g.tipo === 'grupo' ? avisarGrupo() : g.o.clase === 'objeto' ? avisarCosa(g.o.e.id) : avisarMovimiento(g.o); if (g.tope) nota(g.tope); else avisarCorridas(antes); } else { refrescar(); if (g.tope) nota(g.tope); }
     return;
   }
   if (e.type === 'pointerup' && movido <= 6) { const p = metros(local(e)); toque(p, e.shiftKey); if (elegido) asomar(centroDe(elegido, p)); }
 }
+svg.addEventListener('touchstart', e => { if (!e.cancelable) return; e.preventDefault(); if (/^(INPUT|SELECT)$/.test(document.activeElement?.tagName)) document.activeElement.blur(); }, { passive: false }); // que el mismo toque no pulse la ficha que se abre debajo
 svg.addEventListener('pointerup', soltar); svg.addEventListener('pointercancel', soltar);
 svg.addEventListener('wheel', e => { e.preventDefault(); acercar(Math.exp(-e.deltaY * .0015), ...local(e)); }, { passive: false });
 function toque(p, mayus) {
@@ -521,6 +525,7 @@ function toque(p, mayus) {
     if (!LIGEROS.includes(w.tipo) && w.carga !== 'no de carga') nota('Abrir un hueco en un muro puede afectar a la estructura. ' + ARQUITECTO);
   } else if (util === 'estancia') {
     const id = 'R' + (1 + Math.max(0, ...n.estancias.map(r => +r.id.slice(1)))); n.estancias.push({ id, nombre: 'Estancia', centro: p.map(mm) }); elegido = id;
+  } else if (util === 'objeto') { const id = ponerEnPlano(n, p); if (!id) return; elegido = id; $('nota').hidden = true; util = 'elegir'; aplicar(n); avisarCosa(id); return;
   } else if (util === 'cocina') { elegido = ponerMueble(n, p); $('nota').hidden = true; }
   else {
     const [a, f] = NUEVO[util], id = Geo.nuevoId(n.bloques, 'E'); n.bloques.push(Geo.pegar({ id, tipo: util, nombre: '', x: mm(p[0] - a / 2), y: mm(p[1] - f / 2), ancho: a, fondo: f, giro: 0 }, n.muros, TIRA() * 1.5).b); elegido = id;
@@ -549,10 +554,10 @@ function ficha() {
   if (!o) return;
   if (modo && grupo.size) { fichaGrupo(f); return; }
   const e = o.e; cerrar(f, () => { elegido = null; refrescar(); });
-  html('h2', o.clase === 'estancia' ? e.nombre : TIPOS[e.tipo] + (e.nombre && e.tipo !== 'frente' ? ': ' + e.nombre : ''), f);
+  html('h2', o.clase === 'estancia' ? e.nombre : o.clase === 'objeto' ? nombreCosa(e) : TIPOS[e.tipo] + (e.nombre && e.tipo !== 'frente' ? ': ' + e.nombre : ''), f);
   if (modo) accionesFicha(f, o);
   for (const c of modo ? Geo.conflictos(plan) : []) if (c.ids.includes(e.id)) html('p', textoConflicto(c), f, 'aviso');
-  (modo ? { muro: editarMuro, hueco: editarHueco, bloque: editarBloque, estancia: editarEstancia } : { muro: verMuro, hueco: verHueco, bloque: verBloque, estancia: verEstancia })[o.clase](f, e);
+  (modo ? { muro: editarMuro, hueco: editarHueco, bloque: editarBloque, estancia: editarEstancia, objeto: editarCosa } : { muro: verMuro, hueco: verHueco, bloque: verBloque, estancia: verEstancia, objeto: verCosa })[o.clase](f, e);
   f.scrollTop = arriba;
 }
 function accionesFicha(f, o) {
@@ -758,15 +763,16 @@ function dibujoModelo(tipo, [, c, ancho], b) { // el mismo símbolo que se verá
 }
 function pintarMenu() {
   const M = $('menu'); M.hidden = !(modo && menu); M.replaceChildren(); if (M.hidden) return;
-  M.classList.toggle('modelos', !!MODELOS[menu] || menu === 'cocina'); M.classList.toggle('de-cocina', menu === 'cocina');
+  M.classList.toggle('modelos', !!MODELOS[menu] || menu === 'cocina' || menu === 'objeto'); M.classList.toggle('de-cocina', menu === 'cocina');
   if (menu === 'cocina') { boton('‹ Volver', M, () => { menu = true; pintarMenu(); }).className = 'volver'; menuCocina(M); return; }
   const usar = (k, x) => { util = k; modelo = x; menu = false; elegido = null; refrescar(); nota(AYUDA[k] || 'Toca el punto donde quieres colocarlo. Cerca de un muro, se pega a él.'); };
+  if (menu === 'objeto') { boton('‹ Volver', M, () => { menu = true; pintarMenu(); }).className = 'volver'; const C = html('div', '', M, 'de-muebles'); menuMuebles(C); M.scrollTop = 0; return; }
   if (MODELOS[menu]) {
     boton('‹ Volver', M, () => { menu = true; pintarMenu(); }).className = 'volver';
     for (const x of MODELOS[menu]) { const b = boton('', M, () => usar(menu, x)); b.dataset.modelo = x[0]; dibujoModelo(menu, x, b); html('span', x[0], b); }
     M.scrollTop = 0; return;
   }
-  for (const [k, t] of ANADIR) boton(t + (MODELOS[k] || k === 'cocina' ? ' ›' : ''), M, () => { if (MODELOS[k] || k === 'cocina') { menu = k; pintarMenu(); } else usar(k, null); }).dataset.util = k;
+  for (const [k, t] of ANADIR) boton(t + (MODELOS[k] || k === 'cocina' || k === 'objeto' ? ' ›' : ''), M, () => { if (MODELOS[k] || k === 'cocina' || k === 'objeto') { menu = k; pintarMenu(); } else usar(k, null); }).dataset.util = k;
 }
 function editar(si) { modo = si; util = 'elegir'; menu = varios = false; grupo.clear(); guia = unido = null; $('editar').setAttribute('aria-pressed', String(si)); $('editar').textContent = si ? 'Terminar' : 'Editar'; $('barra').hidden = !si; cerrarPaneles(); if (plan) { refrescar(); if (si) nota(AYUDA.elegir); } }
 $('editar').onclick = () => plan ? (en3d && ver3d(false), editar(!modo)) : nota('Primero abre o crea un plano.');

@@ -22,4 +22,6 @@ Pruebas: `node --test pruebas/*.test.js`
 - `interiores.js`: interior de los armarios (módulos, baldas, cajones, barras y avisos).
 - `cocina.js`: muebles y electrodomésticos de cocina (medidas, despiece en 3D y avisos).
 - `objetos.js`, `objetos3d.js`, `objetos-ui.js`: objetos sueltos (catálogo y posición, dibujo en 3D y panel). Los modelos están en `lib/objetos/`.
+  - Muebles de la biblioteca: [Amazon Berkeley Objects](https://amazon-berkeley-objects.s3.amazonaws.com/index.html), de Amazon.com y UC Berkeley, licencia [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), simplificados. Autores, cambios y modelo de cada uno en `lib/LICENCIAS.txt`.
+- `medida.js`: muebles que se construyen en cualquier medida (sofá, cama, mesas, estantería, cajonera, cortina…).
 - `cocina-ui.js`: menú, dibujo en planta, editor de frente y partes que se pintan de la cocina.

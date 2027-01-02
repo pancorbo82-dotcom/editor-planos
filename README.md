@@ -19,3 +19,4 @@ Pruebas: `node --test pruebas/*.test.js`
 - `lib/madera.webp`: textura «Laminate Floor 02» de [Poly Haven](https://polyhaven.com), dominio público (CC0).
 
 - `tiradores.js`: tiradores de puertas y armarios, modelados para este proyecto. `cristales.js`: tipos de cristal y sus tramas, generadas por código.
+- `interiores.js`: interior de los armarios (módulos, baldas, cajones, barras y avisos).

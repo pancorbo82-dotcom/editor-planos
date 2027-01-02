@@ -4,6 +4,7 @@
 const Volumen = (() => {
   const G = typeof Geo !== 'undefined' ? Geo : require('./geometria.js');
   // Alturas de partida cuando el plano no las indica. Se cuentan en «supuestas» para poder avisar.
+  const I = typeof Interiores !== 'undefined' ? Interiores : require('./interiores.js');
   const ALTO = { puerta: 2.03, paso: 2.1, frente: 2.4, barandilla: 1.05, murete: 1, mampara: 2, armario: 2.4, antepecho: 1, ventana: 1.1, ventanal: 2.1 };
   const BAJOS = ['barandilla', 'murete', 'mampara'];
   const recto = p => p.every((q, i) => { const z = p[(i + 1) % 4]; return Math.abs(q[0] - z[0]) < .002 || Math.abs(q[1] - z[1]) < .002; });
@@ -68,7 +69,7 @@ const Volumen = (() => {
       const cortes = G.huecosDe(plan, w.id).map(h => ({ pol: G.polHueco(h, w), ...huecos.get(h.id), h }));
       (mat !== 'mampara' && recto(pol) ? llenos : sueltos).push({ x: w, w, pol, z1, mat, cortes });
     }
-    for (const b of plan.bloques) {
+    for (const b of plan.bloques) { if (b.interior) continue; // los armarios diseñados por dentro se montan más abajo, con tableros
       const pol = G.rectBloque(b), mat = b.tipo === 'armario' ? 'armario' : 'pared', z1 = b.tipo === 'armario' ? Math.min(ALTO.armario, H) : H;
       (recto(pol) ? llenos : sueltos).push({ x: b, pol, z1, mat, cortes: [] });
     }
@@ -135,14 +136,29 @@ const Volumen = (() => {
       const a = G.mas(o, d, m); vidrios.push({ o: [a[0], z0 + m, a[1]], U: [d[0], 0, d[1]], w: L - 2 * m, h: z1 - z0 - 2 * m, el: el?.el }); pon(L - m / 2);
     }
     const nombradas = new Set(plan.estancias.map(r => G.recinto(g, r.centro)?.n)), ve = l => [...new Set(l.map(p => region(...p)).filter(r => r > 1))], perp = u => [-u[1], u[0]];
-    let empotrados = null;
-    function frontal(o, der, fuera, L, puertas, z0, z1, lados) { // puertas de un armario: o, esquina izquierda vista de frente; lados: por dónde se agarran (1 delante, -1 detrás)
+    let empotrados = null; const hojas = [], luces = [];
+    function interior(e, q, z1) { // tableros, cajones y barras de un armario. Los ejes: der, hacia la derecha; dentro, hacia el fondo
+      const S = G.sitioInterior(plan, e, empotrados ||= G.armarios(plan)), B = I.TABLERO, Z = .06; if (!S) return; const { o, der, dentro } = S, antes = el; el = { el: e.id, cat: 'interior', hondo: { o, dentro, F: S.fondo } };
+      const t = (x0, x1, t0, t1, y0, y1, mat = 'interior') => pieza(o, der, dentro, x0, x1, t0, t1, Z + y0, Z + y1, mat, 0), A = z1 - Z, M = I.medidas(q, S.ancho, A); pieza(o, der, dentro, 0, S.ancho, .05, .066, 0, Z, 'interior', 0);
+      elementos.get(e.id).interior = true; M.forEach((m, i) => {
+        const F = S.estorba(m.x0 - B, m.x1 + B), a = m.x0, b = m.x1, prof = i ? Math.max(F, S.estorba(M[i - 1].x0, M[i - 1].x1)) : F; t(a - B, a, 0, Math.max(.03, prof), 0, A); if (i === M.length - 1) t(b, b + B, 0, Math.max(.03, F), 0, A); if (F < .15) return t(a, b, 0, .016, 0, A);
+        t(a, b, 0, F, 0, B); t(a, b, 0, F, A - B, A); t(a, b, F - .008, F, B, A - B);
+        m.s.forEach((s, j) => {
+          const h = s.y1 - s.y0; if (j) t(a, b, 0, F - .008, s.y0 - B, s.y0);
+          if (s.t === 'baldas' || s.t === 'zapatero') for (let k = 1; k <= s.n; k++) { const y = s.y0 + h * k / (s.n + 1); t(a, b, .02, F - .008, y - B / 2, y + B / 2); if (s.t === 'zapatero') t(a, b, .02, .03, y + B / 2, y + B / 2 + .025, 'metal'); }
+          if (s.t === 'cajones') { const c = h / s.n, [ca, cb] = I.cajon(m, S.paso); if (ca > a) t(a, ca, .022, .04, s.y0, s.y1); if (cb < b) t(cb, b, .022, .04, s.y0, s.y1); for (let k = 0; k < s.n; k++) { const y = s.y0 + c * k; t(ca + .002, cb - .002, .022, .04, y + .002, y + c - .024); t(ca + .002, cb - .002, .06, .075, y + c - .05, y + c - .002); } }
+          if (s.t === 'barra') t(a, b, Math.min(.3, F / 2) - .0075, Math.min(.3, F / 2) + .0075, s.y1 - .075, s.y1 - .045, 'metal');
+          if (q.luz && h > .25) { const p = G.mas(G.mas(o, der, a + .03), dentro, .035); luces.push({ o: [p[0], Z + s.y1 - .004, p[1]], U: [der[0], 0, der[1]], V: [dentro[0], 0, dentro[1]], w: b - a - .06, h: .012 }); }
+        });
+      }); el = antes;
+    }
+    function frontal(o, der, fuera, L, puertas, z0, z1, lados, conDentro) { // puertas de un armario: o, esquina izquierda vista de frente; lados: por dónde se agarran (1 delante, -1 detrás)
       const corre = puertas?.modo === 'corredera', H = G.hojasArmario(puertas, L), izq = [-der[0], -der[1]], r = corre ? .025 : 0, E = corre ? .018 : .024;
       if (corre) { pieza(o, der, fuera, 0, L, -.004, .05, z1 - r, z1, 'armario', 0); pieza(o, der, fuera, 0, L, 0, .046, z0, z0 + .008, 'armario', 0); z0 += .01; z1 -= r; }
       H.forEach((h, i) => {
-        const k0 = caras.length, t = h.plano ? .03 : 0, m = corre ? 0 : .002; pieza(o, der, fuera, h.x0 + m, h.x1 - m, t, t + E, z0, z1, 'armario', 0, 1);
+        const k0 = caras.length, j = hojas.length, t = h.plano ? .03 : 0, m = corre ? 0 : .002; pieza(o, der, fuera, h.x0 + m, h.x1 - m, t, t + E, z0, z1, 'armario', 0, 1); if (conDentro) { const pivote = G.mas(G.mas(o, der, h.b === 'd' ? h.x1 : h.x0), fuera, E); hojas.push({ el: el.el, der, fuera, pivote, corre, plano: h.plano, s: h.b === 'd' ? -1 : 1, l: L / H.length, i, n: H.length }); for (let k = k0; k < caras.length; k++) caras[k].hoja = j; }
         const enIzq = corre ? i < H.length / 2 && !(i === H.length - 1) : h.b === 'd', x = enIzq ? h.x0 + (corre ? i ? .1 : .06 : .04) : h.x1 - (corre ? i < H.length - 1 ? .1 : .06 : .04);
-        for (const s of lados) ancla('asa', '', G.mas(G.mas(o, der, x), fuera, s > 0 ? t + E : t), 1.05, enIzq ? der : izq, [fuera[0] * s, fuera[1] * s], k0, corre ? 'unerorect' : 'ninguno');
+        for (const s of lados) ancla('asa', '', G.mas(G.mas(o, der, x), fuera, s > 0 ? t + E : t), 1.05, enIzq ? der : izq, [fuera[0] * s, fuera[1] * s], k0, corre ? 'unerorect' : 'ninguno', conDentro ? { hoja: j } : {});
       });
     }
     for (const h of plan.huecos) {
@@ -150,7 +166,7 @@ const Volumen = (() => {
       const { d, n, lo, hi } = G.eje(w), { z0, z1 } = huecos.get(h.id), o = G.mas(w.a, d, h.pos), A = h.ancho, c = (lo + hi) / 2, men = [-d[0], -d[1]];
       const medio = G.mas(o, d, A / 2), regs = ve([G.mas(medio, n, lo - .05), G.mas(medio, n, hi + .05)]), anota = (...cats) => { elementos.set(h.id, { cats, regs, tipo: h.tipo, nombre: h.nombre || '' }); el = { el: h.id, cat: cats[0] }; };
       if (h.tipo === 'frente') { anota('armario'); const dan = [[-1, lo - .05], [1, hi + .05]].filter(([, t]) => nombradas.has(region(...G.mas(medio, n, t)))).map(([s]) => s), x = (empotrados ||= G.armarios(plan)).find(x => x.h.id === h.id), { v } = G.ejesBloque(x.b), s = v[0] * n[0] + v[1] * n[1] > 0 ? 1 : -1, fuera = [n[0] * s, n[1] * s], der = [fuera[1], -fuera[0]], corre = h.puertas?.modo === 'corredera';
-        frontal(G.mas(G.mas(d[0] * der[0] + d[1] * der[1] > 0 ? o : G.mas(o, d, A), n, c), fuera, corre ? -.02 : -.012), der, fuera, A, h.puertas, .01, z1 - .004, dan.length ? dan.map(q => q * s) : [1]); el = null; continue; }
+        frontal(G.mas(G.mas(d[0] * der[0] + d[1] * der[1] > 0 ? o : G.mas(o, d, A), n, c), fuera, corre ? -.02 : -.012), der, fuera, A, h.puertas, .01, z1 - .004, dan.length ? dan.map(q => q * s) : [1], !!h.interior); if (h.interior) interior(h, h.interior, z1); el = null; continue; }
       const cristal = h.tipo === 'ventana' || G.CRISTAL.includes(h.material), metalico = ['aluminio', 'pvc'].includes(h.material) || h.tipo === 'ventana' && h.material !== 'madera';
       const mat = h.material === 'aluminio' ? 'aluminio' : metalico ? 'pvc' : 'puerta', f = h.tipo === 'ventana' ? .05 : .035, g0 = h.tipo === 'ventana' ? c - .035 : lo - .008, g1 = h.tipo === 'ventana' ? c + .035 : hi + .008;
       if (h.tipo === 'ventana' || metalico) anota('ventana'); else { anota('puerta', 'marco'); el.cat = 'marco'; }
@@ -178,13 +194,14 @@ const Volumen = (() => {
     for (const b of plan.bloques) if (b.tipo === 'armario') { // hojas marcadas en el frente
       const { c, u, v } = G.ejesBloque(b), p = G.mas(G.mas(c, u, -b.ancho / 2), v, b.fondo / 2), z = Math.min(ALTO.armario, H), a = b.ancho / 2 + .05, k = b.fondo / 2 + .05;
       elementos.set(b.id, { cats: ['armario'], regs: ve([G.mas(c, v, k), G.mas(c, v, -k), G.mas(c, u, a), G.mas(c, u, -a)]), tipo: 'armario', nombre: b.nombre || '' }); el = { el: b.id, cat: 'armario' };
-      frontal(p, u, v, b.ancho, b.puertas, .06, z - .02, [1]);
+      frontal(p, u, v, b.ancho, b.puertas, .06, z - .02, [1], !!b.interior);
+      if (b.interior) { const q = [-v[0], -v[1]], E = .016, W = b.ancho, F = b.fondo; for (const x of [0, W - E]) pieza(p, u, q, x, x + E, 0, F, 0, z, 'armario', 0); pieza(p, u, q, E, W - E, 0, F, z - E, z, 'armario', 0); pieza(p, u, q, E, W - E, F - .008, F, 0, z - E, 'armario', 0); interior(b, b.interior, z - E - .002); }
     }
     el = null;
 
     const estancias = plan.estancias.map(r => { const c = G.recinto(g, r.centro); return { id: r.id, nombre: r.nombre, centro: r.centro, reg: c?.n || 0, area: c?.area || 0, abierta: abiertas.has(c?.n) }; });
     const todo = plan.muros.flatMap(w => [w.a, w.b]).concat(plan.bloques.flatMap(G.rectBloque)), c = todo.length ? caja(todo) : [0, 0, 1, 1];
-    return { caras, vidrios, tiradores, elementos, estancias, H, caja: c, supuestas, abiertas, region, vacio: !todo.length };
+    return { caras, vidrios, tiradores, hojas, luces, elementos, estancias, H, caja: c, supuestas, abiertas, region, vacio: !todo.length };
   }
   return { crear, alturas, ALTO };
 })();

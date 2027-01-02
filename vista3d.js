@@ -4,7 +4,7 @@
 const Vista3D = (() => {
   const T = () => window.Tres;
   // Color de cada material, en valores lineales; el del suelo es la media de su textura.
-  const COLOR = { suelo: [.33, .216, .125], terraza: [.42, .36, .3], techo: [.86, .85, .83], pared: [.82, .81, .785], exterior: [.62, .56, .49], corte: [.07, .085, .1], armario: [.78, .76, .72], puerta: [.76, .74, .7], pvc: [.82, .82, .81], aluminio: [.09, .095, .1], metal: [.45, .43, .4] };
+  const COLOR = { suelo: [.33, .216, .125], terraza: [.42, .36, .3], techo: [.86, .85, .83], pared: [.82, .81, .785], exterior: [.62, .56, .49], corte: [.07, .085, .1], armario: [.78, .76, .72], interior: [.81, .77, .7], puerta: [.76, .74, .7], pvc: [.82, .82, .81], aluminio: [.09, .095, .1], metal: [.45, .43, .4] };
   const OJOS = 1.6; // altura de la vista
   const CIELO = `vec3 cielo(vec3 d){ return d.y>0. ? mix(vec3(.95,.98,1.),vec3(.34,.55,.95),pow(d.y,.55)) : mix(vec3(.62,.62,.6),vec3(.2,.19,.17),min(1.,-d.y*3.)); }`;
   let v = null; // vista abierta
@@ -41,7 +41,7 @@ const Vista3D = (() => {
     throw new Error('El plano tiene demasiadas piezas para este dispositivo.');
   }
   function mallar(vol, N) {
-    const { caras } = vol, grupos = laminas(caras), d = atlas(grupos, N), n = caras.length, pos = new Float32Array(n * 12), nor = new Float32Array(n * 12), col = new Float32Array(n * 16), uv1 = new Float32Array(n * 8), puntos = new Float32Array(N * N * 4), exacto = new Uint8Array(N * N), partes = { suelo: [], techo: [], resto: [], fijo: [] }, zonas = new Map(), ESQ = [[0, 0], [1, 0], [1, 1], [0, 1]];
+    const { caras } = vol, grupos = laminas(caras), d = atlas(grupos, N), n = caras.length, pos = new Float32Array(n * 12), nor = new Float32Array(n * 12), col = new Float32Array(n * 16), uv1 = new Float32Array(n * 8), puntos = new Float32Array(N * N * 4), exacto = new Uint8Array(N * N), cual = new Int32Array(vol.hojas.length ? N * N : 0), partes = { suelo: [], techo: [], resto: [], fijo: [] }, zonas = new Map(), ESQ = [[0, 0], [1, 0], [1, 1], [0, 1]];
     for (let i = 3; i < puntos.length; i += 4) puntos[i] = 100;
     for (const q of grupos) for (const i of q.caras) {
       const c = caras[i], k = COLOR[c.mat] || COLOR.pared, en = p => { const v = [0, 1, 2].map(e => p[e] - q.P[e]), s = (v[0] * q.A[0] + v[1] * q.A[1] + v[2] * q.A[2]) / q.w, u = (v[0] * q.B[0] + v[1] * q.B[1] + v[2] * q.B[2]) / q.h; return q.giro ? [u * (q.a - 1), s * (q.b - 1)] : [s * (q.a - 1), u * (q.b - 1)]; }; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
@@ -55,11 +55,11 @@ const Vista3D = (() => {
       for (let y = Math.max(-1, Math.floor(y0 + e) - 1); y <= Math.min(q.b, Math.ceil(y1 - e) + 1); y++) for (let x = Math.max(-1, Math.floor(x0 + e) - 1); x <= Math.min(q.a, Math.ceil(x1 - e) + 1); x++) {
         const z = (q.y + y) * N + q.x + x, bien = x >= x0 - e && x <= x1 + e && y >= y0 - e && y <= y1 + e; if (exacto[z] || !bien && puntos[z * 4 + 3] < 50) continue; if (bien) exacto[z] = 1;
         let fx = Math.max(0, Math.min(1, (x - x0) / dx)), fy = Math.max(0, Math.min(1, (y - y0) / dy)); if ((tumbada ? eu : ev)[0] < O[0]) fx = 1 - fx; if ((tumbada ? ev : eu)[1] < O[1]) fy = 1 - fy;
-        const s = m + (tumbada ? fx : fy) * (c.w - 2 * m), u = m + (tumbada ? fy : fx) * (c.h - 2 * m); for (let j = 0; j < 3; j++) puntos[z * 4 + j] = c.o[j] + c.U[j] * s + c.V[j] * u; puntos[z * 4 + 3] = w;
+        const s = m + (tumbada ? fx : fy) * (c.w - 2 * m), u = m + (tumbada ? fy : fx) * (c.h - 2 * m); for (let j = 0; j < 3; j++) puntos[z * 4 + j] = c.o[j] + c.U[j] * s + c.V[j] * u; puntos[z * 4 + 3] = w; if (cual.length) cual[z] = i;
         if (bien && c.reg > 1 && (c.mat === 'suelo' || c.mat === 'pared') && (Math.random() < .05 || !zonas.has(c.reg))) { if (!zonas.has(c.reg)) zonas.set(c.reg, []); zonas.get(c.reg).push([q.x + x, q.y + y]); }
       }
     }
-    return { pos, nor, col, uv1, puntos, partes, zonas, densidad: d };
+    return { pos, nor, col, uv1, puntos, cual, partes, zonas, densidad: d };
   }
 
   /* ---------- cálculo de luz ---------- */
@@ -98,7 +98,7 @@ void main(){ ivec2 xy=ivec2(gl_FragCoord.xy), lim=textureSize(luz,0); vec4 a=tex
     v.texLuz = de; v.materiales.forEach(iluminar);
     v.calculada = true; v.sol.intensity = v.ambiente.intensity = 0; reflejos(); exponer();
   }
-  function iluminar(m) { m.lightMap = v.texLuz; m.lightMapIntensity = Math.PI; if (!m.userData.conLuz) { m.userData.conLuz = true; m.needsUpdate = true; } }
+  function iluminar(m) { m.lightMap = v.texLuz; m.lightMapIntensity = Math.PI; if (m.userData.hondo && m.vertexColors) { m.vertexColors = false; m.needsUpdate = true; } if (!m.userData.conLuz) { m.userData.conLuz = true; m.needsUpdate = true; } }
 
   /* ---------- pinturas y suelos ---------- */
   const lineal = c => [1, 3, 5].map(i => { const x = parseInt(c.slice(i, i + 2), 16) / 255; return x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; }), ficha = f => materialDe(v.plan, f.m);
@@ -109,8 +109,8 @@ void main(){ ivec2 xy=ivec2(gl_FragCoord.xy), lim=textureSize(luz,0); vec4 a=tex
   function textura(nombre, color) { // cada imagen se pide una sola vez
     if (v.texturas.has(nombre)) return v.texturas.get(nombre); const X = T(), propio = /^mio\d+/.test(nombre) && v.plan.materiales?.find(m => m.id === nombre.replace('-n', '')), p = (propio ? nombre.endsWith('-n') ? relieveDe(propio.img) : Promise.resolve(propio.img) : Promise.resolve(Vista3D.materiales?.[nombre] || (Vista3D.fuente || 'lib/materiales/') + nombre + '.webp')).then(u => new X.TextureLoader().loadAsync(u)).then(t => { if (color) t.colorSpace = X.SRGBColorSpace; t.wrapS = t.wrapT = X.RepeatWrapping; t.anisotropy = Math.min(8, v?.renderer.capabilities.getMaxAnisotropy() || 1); return t; }); v.texturas.set(nombre, p); return p;
   }
-  function acabado(f, relieve) { // el material que corresponde a un acabado; mientras llegan sus imágenes, su color medio
-    const clave = f.m + (f.c || '') + (relieve ? '|r' : ''); if (v.acabados.has(clave)) return v.acabados.get(clave); const X = T(), q = ficha(f), liso = q.id === 'pintura', yo = v, lacado = !!q.liso, m = v.preparar(new X.MeshStandardMaterial({ roughness: liso ? .88 : .6, vertexColors: !!relieve })), base = liso ? 'painted_plaster_wall' : q.id; m.color.setRGB(...colorMedio(f)); const fijo = q.brillo !== undefined; if (lacado) { m.roughness = q.brillo; m.metalness = q.metal || 0; } m.userData.texturas = lacado ? [] : liso ? [base + '-n'] : fijo ? [base, (q.relieve || q.id) + '-n'] : ['', '-n', '-r'].map(s => base + s);
+  function acabado(f, relieve, hondo) { // el material que corresponde a un acabado; mientras llegan sus imágenes, su color medio
+    const clave = f.m + (f.c || '') + (relieve ? '|r' : '') + (hondo ? '|h' : ''); if (v.acabados.has(clave)) return v.acabados.get(clave); const X = T(), q = ficha(f), liso = q.id === 'pintura', yo = v, lacado = !!q.liso, m = v.preparar(new X.MeshStandardMaterial({ roughness: liso ? .88 : .6, vertexColors: !!relieve || !!hondo })), base = liso ? 'painted_plaster_wall' : q.id; m.color.setRGB(...colorMedio(f)); const fijo = q.brillo !== undefined; if (lacado) { m.roughness = q.brillo; m.metalness = q.metal || 0; } if (hondo) m.userData.hondo = true; m.userData.texturas = lacado ? [] : liso ? [base + '-n'] : fijo ? [base, (q.relieve || q.id) + '-n'] : ['', '-n', '-r'].map(s => base + s);
     if (v.calculada) iluminar(m); v.acabados.set(clave, m);
     if (!lacado) Promise.all(m.userData.texturas.map((n, i) => textura(n, !i && !liso))).then(l => { if (v !== yo || v.acabados.get(clave) !== m) return; if (liso) { m.normalMap = l[0]; m.normalScale.setScalar(.3); } else { [m.map, m.normalMap] = l; m.roughnessMap = l[2] || null; m.roughness = fijo ? q.brillo : 1; if (f.c && q.tinte) m.color.setRGB(...lineal(f.c).map((x, e) => x / q.medio[e])); else m.color.set('#fff'); } m.needsUpdate = true; pinta(); }).catch(() => { if (v !== yo) return; for (const n of m.userData.texturas) v.texturas.delete(n); if (v.acabados.get(clave) === m) v.acabados.delete(clave); m.userData.texturas = []; v.sinMaterial?.(); });
     return m;
@@ -133,19 +133,19 @@ void main(){ ivec2 xy=ivec2(gl_FragCoord.xy), lim=textureSize(luz,0); vec4 a=tex
   }
   function malla(lista, { uv, mat }) { // dibuja trozos de caras, con la misma luz que la cara entera
     if (lista.some(q => q.forma)) return mallaRelieve(lista, mat);
-    const X = T(), n = lista.length, pos = new Float32Array(n * 12), nor = new Float32Array(n * 12), u0 = new Float32Array(n * 8), u1 = new Float32Array(n * 8), ind = [], L = v.malla.uv1;
+    const X = T(), n = lista.length, pos = new Float32Array(n * 12), nor = new Float32Array(n * 12), u0 = new Float32Array(n * 8), u1 = new Float32Array(n * 8), hondo = !!v.vol.caras[lista[0].i].hondo, col = new Float32Array(hondo ? n * 12 : 0), ind = [], L = v.malla.uv1;
     lista.forEach((q, i) => {
       const c = v.vol.caras[q.i], z = q.i * 8, suelo = Math.abs(c.n[1]) > .5, t = [c.n[2], -c.n[0]], k = [].concat(uv ? ficha(q.f).mide : 1), ex = q.f?.e || 1, kx = k[0] * ex, ky = (k[1] || k[0]) * ex;
-      ESQUINAS.forEach(([a, b], j) => { const s = a ? q.a1 + .0005 : q.a0 - .0005, r = b ? q.b1 + .0005 : q.b0 - .0005, p = [0, 1, 2].map(e => c.o[e] + c.U[e] * s + c.V[e] * r), e = i * 4 + j, x = (a ? q.a1 : q.a0) / c.w, y = (b ? q.b1 : q.b0) / c.h; let g = suelo ? [p[0], -p[2]] : [p[0] * t[0] + p[2] * t[1], p[1]]; if (!!q.f?.g !== !!c.veta) g = [g[1], -g[0]]; g = [g[0] / kx, g[1] / ky]; pos.set(p, e * 3); nor.set(c.n, e * 3); u0.set(g, e * 2); u1.set([0, 1].map(w => L[z + w] + (L[z + 2 + w] - L[z + w]) * x + (L[z + 6 + w] - L[z + w]) * y), e * 2); });
+      ESQUINAS.forEach(([a, b], j) => { const s = a ? q.a1 + .0005 : q.a0 - .0005, r = b ? q.b1 + .0005 : q.b0 - .0005, p = [0, 1, 2].map(e => c.o[e] + c.U[e] * s + c.V[e] * r), e = i * 4 + j, x = (a ? q.a1 : q.a0) / c.w, y = (b ? q.b1 : q.b0) / c.h; let g = suelo ? [p[0], -p[2]] : [p[0] * t[0] + p[2] * t[1], p[1]]; if (!!q.f?.g !== !!c.veta) g = [g[1], -g[0]]; g = [g[0] / kx, g[1] / ky]; pos.set(p, e * 3); nor.set(c.n, e * 3); if (hondo && c.hondo) { const h = c.hondo, k = Math.max(0, Math.min(1, ((p[0] - h.o[0]) * h.dentro[0] + (p[2] - h.o[1]) * h.dentro[1]) / h.F)), s = (1 - .38 * k) * (c.n[1] > .5 ? 1 : c.n[1] < -.5 ? .62 : .9 - .12 * Math.abs(c.n[0] * h.dentro[1] - c.n[2] * h.dentro[0])); col.fill(s, e * 3, e * 3 + 3); } u0.set(g, e * 2); u1.set([0, 1].map(w => L[z + w] + (L[z + 2 + w] - L[z + w]) * x + (L[z + 6 + w] - L[z + w]) * y), e * 2); });
       ind.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
     });
-    const g = new X.BufferGeometry(); for (const [k, d, w] of [['position', pos, 3], ['normal', nor, 3], ['uv', u0, 2], ['uv1', u1, 2]]) g.setAttribute(k, new X.BufferAttribute(d, w)); g.setIndex(ind); const o = new X.Mesh(g, mat); o.frustumCulled = false; v.escena.add(o); return o;
+    const g = new X.BufferGeometry(); for (const [k, d, w] of [['position', pos, 3], ['normal', nor, 3], ['uv', u0, 2], ['uv1', u1, 2]]) g.setAttribute(k, new X.BufferAttribute(d, w)); if (hondo) g.setAttribute('color', new X.BufferAttribute(col, 3)); g.setIndex(ind); const o = new X.Mesh(g, mat); o.frustumCulled = false; v.escena.add(o); return o;
   }
   function vestir(plan = v.plan) { // pone a cada superficie su acabado
     v.plan = plan; v.piezas = Acabados.piezas(plan, v.vol); for (const o of v.pieles) { v.escena.remove(o); o.geometry.dispose(); } const g = new Map(), usados = new Set();
-    for (const q of v.piezas) if (q.f) { const k = q.f.m + (q.f.c || '') + (q.forma ? '|r' : ''); if (!g.has(k)) g.set(k, []); g.get(k).push(q); }
-    v.pieles = [...g].map(([, l]) => { const m = acabado(l[0].f, l[0].forma), o = malla(l, { uv: true, mat: m }); usados.add(m); o.receiveShadow = true; return o; });
-    for (const m of ponerHerrajes()) usados.add(m);
+    for (const q of v.piezas) if (q.f) { const k = q.f.m + (q.f.c || '') + (q.forma ? '|r' : '') + '|' + (v.vol.caras[q.i].hoja ?? (v.vol.caras[q.i].hondo ? 'h' : '')); if (!g.has(k)) g.set(k, []); g.get(k).push(q); }
+    v.pieles = [...g].map(([, l]) => { const m = acabado(l[0].f, l[0].forma, !!v.vol.caras[l[0].i].hondo), o = malla(l, { uv: true, mat: m }); usados.add(m); o.receiveShadow = true; o.userData.hoja = v.vol.caras[l[0].i].hoja; return o; });
+    for (const m of ponerHerrajes()) usados.add(m); colocarHojas();
     for (const [k, m] of v.acabados) if (!usados.has(m)) { v.acabados.delete(k); v.materiales.splice(v.materiales.indexOf(m), 1); m.dispose(); } // libera lo que ya no se ve
     const vivas = new Set([...v.acabados.values()].flatMap(m => m.userData.texturas)); for (const [n, p] of v.texturas) if (!vivas.has(n)) { v.texturas.delete(n); p.then(t => t.dispose(), () => {}); }
     if (v.calculada) { v.faltaReflejo = true; seguir(); } pinta();
@@ -177,18 +177,36 @@ void main(){ ivec2 xy=ivec2(gl_FragCoord.xy), lim=textureSize(luz,0); vec4 a=tex
     if (v.estudio) return v.estudio; const X = T(), w = 64, h = 32, d = new Uint8Array(w * h * 4); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const y = j / h, x = i / w, c = Math.round(y < .45 ? 95 + y * 60 : 150 + 70 * (y - .45) + (Math.abs(x * 4 % 1 - .5) < .17 && y > .5 && y < .78 ? 75 : 0)); d.set([c, c, c, 255], (j * w + i) * 4); } const t = new X.DataTexture(d, w, h); t.mapping = 303; t.colorSpace = X.SRGBColorSpace; t.minFilter = t.magFilter = X.LinearFilter; t.needsUpdate = true; return v.estudio = t;
   }
   function ponerHerrajes() {
-    for (const o of [...v.herrajes, ...v.lunas, ...v.cristales]) { v.escena.remove(o); o.geometry.dispose(); } const g = new Map(), usados = new Set(); for (const t of v.vol.tiradores) { const f = Acabados.base(v.plan, t), k = f.m + (f.c || ''); if (!g.has(k)) g.set(k, [f, []]); g.get(k)[1].push(t); }
-    v.herrajes = [...g.values()].map(([f, l]) => { const m = acabado(f, true); usados.add(m); const e = m.metalness > .5 && !v.escena.environment ? estudio() : null; if (m.envMap !== e) { m.envMap = e; m.needsUpdate = true; } return mallaTiradores(l, m); }).filter(Boolean);
+    for (const o of [...v.herrajes, ...v.lunas, ...v.cristales]) { v.escena.remove(o); o.geometry.dispose(); } const g = new Map(), usados = new Set(); for (const t of v.vol.tiradores) { const f = Acabados.base(v.plan, t), k = f.m + (f.c || '') + '|' + (t.hoja ?? ''); if (!g.has(k)) g.set(k, [f, []]); g.get(k)[1].push(t); }
+    v.herrajes = [...g.values()].map(([f, l]) => { const m = acabado(f, true); usados.add(m); const e = m.metalness > .5 && !v.escena.environment ? estudio() : null; if (m.envMap !== e) { m.envMap = e; m.needsUpdate = true; } const o = mallaTiradores(l, m); if (o) o.userData.hoja = l[0].hoja; return o; }).filter(Boolean);
+    for (const o of v.leds) { v.escena.remove(o); o.geometry.dispose(); } v.leds = v.vol.luces.map(q => { const X = T(), g = new X.BufferGeometry(); g.setAttribute('position', new X.BufferAttribute(new Float32Array([[0, 0], [1, 0], [1, 1], [0, 1]].flatMap(([a, b]) => [0, 1, 2].map(e => q.o[e] + q.U[e] * q.w * a + q.V[e] * q.h * b))), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); const o = new X.Mesh(g, v.led ||= new X.MeshBasicMaterial({ color: '#fff1d6', side: X.DoubleSide })); v.escena.add(o); return o; });
     const E = v.vol.elementos, que = el => E.has(el) ? Acabados.cristal(v.plan, el, Acabados.clase(E.get(el))) : 'claro'; v.cristales = v.vol.vidrios.map(q => luna(q.o, q.U, q.w, q.h, que(q.el), q.el));
     v.lunas = v.vol.caras.flatMap(c => { if (!c.frente || c.lado !== 's+') return []; const id = Acabados.forma(v.plan, c); if (!Formas.acristalado(id)) return []; const { H, w, h } = horizontal(c); return Formas.huecos(id, w, h).map(q => luna([0, 1, 2].map(e => c.o[e] + H[e] * q.x0 + (e === 1 ? q.y0 : 0) - c.n[e] * .02), H, q.x1 - q.x0, q.y1 - q.y0, que(c.el), c.el)); });
     const vivos = new Set([...v.cristales, ...v.lunas].map(o => o.userData.tipo)); for (const [k, m] of v.vidrios) if (!vivos.has(k)) { v.vidrios.delete(k); for (const t of [m.map, m.normalMap, m.roughnessMap]) t?.dispose(); m.dispose(); } return usados;
   }
+  /* ---------- puertas de armario que se abren ---------- */
+  function giroHoja(j, abierta) { // cómo está colocada una hoja: matriz, o null si sigue cerrada
+    const h = v.vol.hojas[j], a = abierta || v.abiertas.get(h.el); if (!a?.k) return null; const M = new v.camara.matrix.constructor();
+    if (h.corre) { const x = k => { const e = Math.round(k); return e === 1 && h.plano ? -h.l : e === 2 && !h.plano && h.i + 1 < h.n ? h.l : 0; }, d = x(a.de) + (x(a.a) - x(a.de)) * a.k; return d ? M.makeTranslation(h.der[0] * d, 0, h.der[1] * d) : null; }
+    const g = (a.de + (a.a - a.de) * a.k) * 1.6, c = Math.cos(g), s = h.s * Math.sin(g), [dx, dz] = h.der, [fx, fz] = h.fuera, [px, pz] = h.pivote; if (Math.abs(g) < 1e-4) return null;
+    // cada punto = pivote + x·der + y·fuera; der y fuera giran juntos
+    const Rx = [c * dx + s * fx, c * dz + s * fz], Rf = [c * fx - s * dx, c * fz - s * dz], m = [Rx[0] * dx + Rf[0] * fx, Rx[0] * dz + Rf[0] * fz, Rx[1] * dx + Rf[1] * fx, Rx[1] * dz + Rf[1] * fz]; return M.set(m[0], 0, m[1], px - m[0] * px - m[1] * pz, 0, 1, 0, 0, m[2], 0, m[3], pz - m[2] * px - m[3] * pz, 0, 0, 0, 1);
+  }
+  function colocarHojas() { for (const o of [...v.pieles, ...v.herrajes, ...marcas]) { const j = o.userData.hoja; if (j === undefined) continue; const m = giroHoja(j); o.matrixAutoUpdate = false; m ? o.matrix.copy(m) : o.matrix.identity(); o.matrixWorldNeedsUpdate = true; } }
+  function moverToques() { // lo que se toca y lo que da sombra acompaña a las hojas
+    v.pos0 ||= v.malla.pos.slice(); const X = T(), p = new X.Vector3(), A = v.resto.geometry.attributes.position, m = v.vol.hojas.map((_, j) => giroHoja(j)); v.vol.caras.forEach((c, i) => { if (c.hoja === undefined) return; for (let k = i * 4; k < i * 4 + 4; k++) { p.fromArray(v.pos0, k * 3); if (m[c.hoja]) p.applyMatrix4(m[c.hoja]); p.toArray(A.array, k * 3); } }); A.needsUpdate = true; v.resto.geometry.boundsTree.refit(); v.renderer.shadowMap.needsUpdate = true;
+  }
+  const seAbre = el => v.vol.hojas.some(h => h.el === el);
+  function abrirPuertas(el, estado, ya) { // abatibles: 0 cerradas, 1 abiertas. Correderas: 0 cerradas, 1 y 2 a cada lado
+    const h = v.vol.hojas.find(h => h.el === el), yo = v; if (!h) return; const a = v.abiertas.get(el), antes = a ? a.a : 0, n = h.corre ? 3 : 2, q = { de: antes, a: estado ?? (antes + 1) % n, k: 0 }; if (q.de === q.a) return; v.abiertas.set(el, q); const fin = () => { q.k = 1; colocarHojas(); moverToques(); if (v.calculada) { v.faltaReflejo = true; seguir(); } pinta(); v.alAbrir?.(el, q.a); };
+    if (ya || matchMedia('(prefers-reduced-motion:reduce)').matches) return fin(); const t0 = performance.now(), paso = t => { if (v !== yo || v.abiertas.get(el) !== q) return; const k = Math.min(1, (t - t0) / 650); if (k >= 1) return fin(); q.k = Math.max(1e-3, k * k * (3 - 2 * k)); colocarHojas(); pinta(); requestAnimationFrame(paso); }; requestAnimationFrame(paso);
+  }
   const marcas = []; function marcarPiezas(elige) { // resalta tiradores y cristales
-    for (const o of marcas.splice(0)) { v.escena.remove(o); o.geometry.dispose(); } if (!elige) return pinta(); marcar(); const X = T(), a = mallaTiradores(v.vol.tiradores.filter(elige), v.tinta), E = v.vol.elementos; if (a) marcas.push(a);
+    for (const o of marcas.splice(0)) { v.escena.remove(o); o.geometry.dispose(); } if (!elige) return pinta(); marcar(); const X = T(), E = v.vol.elementos, g = new Map(); for (const t of v.vol.tiradores.filter(elige)) { if (!g.has(t.hoja)) g.set(t.hoja, []); g.get(t.hoja).push(t); } for (const [j, l] of g) { const a = mallaTiradores(l, v.tinta); if (a) { a.userData.hoja = j; marcas.push(a); } } colocarHojas();
     for (const o of [...v.cristales, ...v.lunas]) { const el = o.userData.el, q = E.get(el); if (!q || !elige({ el, cat: Acabados.clase(q) })) continue; const m = new X.Mesh(o.geometry.clone(), v.tintaLuna ||= Object.assign(v.tinta.clone(), { side: X.DoubleSide })); v.escena.add(m); marcas.push(m); } pinta();
   }
   function marcar(elige, punto) { // resalta lo que se va a pintar y, al dividir, la primera esquina
-    if (marcas.length) marcarPiezas(); if (v.marca) { v.escena.remove(v.marca); v.marca.geometry.dispose(); v.marca = null; } const X = T(), l = elige ? v.piezas.filter(elige) : []; v.tinta ||= new X.MeshBasicMaterial({ color: '#f0a024', transparent: true, opacity: .42, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); if (l.length) v.marca = malla(l, { mat: v.tinta });
+    if (marcas.length) marcarPiezas(); if (v.marca) { v.escena.remove(v.marca); v.marca.geometry.dispose(); v.marca = null; } const X = T(), l = elige ? v.piezas.filter(elige) : []; v.tinta ||= new X.MeshBasicMaterial({ color: '#f0a024', transparent: true, opacity: .42, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); const sueltas = new Map(), fijas = l.filter(q => { const j = v.vol.caras[q.i].hoja; if (j === undefined) return true; if (!sueltas.has(j)) sueltas.set(j, []); sueltas.get(j).push(q); }); if (fijas.length) v.marca = malla(fijas, { mat: v.tinta }); for (const [j, p] of sueltas) { const o = malla(p, { mat: v.tinta }); o.userData.hoja = j; marcas.push(o); } colocarHojas();
     v.bola ||= (() => { const o = new X.Mesh(new X.SphereGeometry(.035, 16, 12), new X.MeshBasicMaterial({ color: '#e36a1d', toneMapped: false, depthTest: false })); o.renderOrder = 9; v.escena.add(o); return o; })(); v.bola.visible = !!punto; if (punto) v.bola.position.set(...punto); pinta();
   }
 
@@ -219,15 +237,19 @@ void main(){ ivec2 xy=ivec2(gl_FragCoord.xy), lim=textureSize(luz,0); vec4 a=tex
   }
   /* Reparte los puntos entre los núcleos del procesador y va reuniendo lo que calculan. Si el navegador no deja usar varios, trabaja en ratos cortos aquí mismo. */
   async function calcular({ pasadas, lado }, avisa) {
-    const yo = v; prepararLuz(Math.min(lado, v.renderer.capabilities.maxTextureSize)); const L = v.luz, { vol, malla, N } = v, caras = v.piezas.flatMap(z => { const c = vol.caras[z.i]; if (!Formas.acristalado(z.forma)) return [z]; const tumbada = Math.abs(c.U[1]) > .5; return Formas.macizo(z.forma, tumbada ? c.h : c.w, tumbada ? c.w : c.h).map(k => tumbada ? { ...z, a0: k.y0, a1: k.y1, b0: k.x0, b1: k.x1 } : { ...z, a0: k.x0, a1: k.x1, b0: k.y0, b1: k.y1 }); }), lunas = [...v.cristales, ...v.lunas].map(o => o.userData).filter(o => Cristales.de(o.tipo).luz !== 'pasa'), q = new Float32Array((caras.length + lunas.length) * 18); caras.forEach((z, i) => { const c = vol.caras[z.i]; q.set([...c.o.map((x, e) => x + c.U[e] * z.a0 + c.V[e] * z.b0), ...c.U, ...c.V, ...c.n, ...(z.f ? colorMedio(z.f).map(x => Math.min(.9, x)) : COLOR[c.mat] || COLOR.pared), z.a1 - z.a0, z.b1 - z.b0, 0], i * 18); });
+    const yo = v; prepararLuz(Math.min(lado, v.renderer.capabilities.maxTextureSize)); const L = v.luz, { vol, malla, N } = v, caras = v.piezas.flatMap(z => { const c = vol.caras[z.i]; if (c.hoja !== undefined) return []; if (!Formas.acristalado(z.forma)) return [z]; const tumbada = Math.abs(c.U[1]) > .5; return Formas.macizo(z.forma, tumbada ? c.h : c.w, tumbada ? c.w : c.h).map(k => tumbada ? { ...z, a0: k.y0, a1: k.y1, b0: k.x0, b1: k.x1 } : { ...z, a0: k.x0, a1: k.x1, b0: k.y0, b1: k.y1 }); }), lunas = [...v.cristales, ...v.lunas].map(o => o.userData).filter(o => Cristales.de(o.tipo).luz !== 'pasa'), q = new Float32Array((caras.length + lunas.length) * 18); caras.forEach((z, i) => { const c = vol.caras[z.i]; q.set([...c.o.map((x, e) => x + c.U[e] * z.a0 + c.V[e] * z.b0), ...c.U, ...c.V, ...c.n, ...(z.f ? colorMedio(z.f).map(x => Math.min(.9, x)) : COLOR[c.mat] || COLOR.pared), z.a1 - z.a0, z.b1 - z.b0, 0], i * 18); });
     lunas.forEach((o, i) => { const t = Cristales.de(o.tipo), c = t.color ? lineal(t.color) : [.86, .88, .87]; q.set([...o.o, ...o.U, 0, 1, 0, -o.U[2], 0, o.U[0], ...c.map(x => Math.min(.9, x)), o.w, o.h, t.luz === 'difunde' ? 1 : 0], (caras.length + i) * 18); });
-    const lamp = v.ajustes.lamparas ? vol.estancias.filter(e => e.reg > 1 && !e.abierta) : [], escena = { n: caras.length + lunas.length, q, tono: [1, .87, .72], lamparas: new Float32Array(lamp.flatMap(e => [e.centro[0], vol.H - .12, e.centro[1], 1.5 * Math.max(.4, Math.min(2.2, e.area / 12))])), ...luzExterior() };
-    const lista = []; for (let i = 0; i < N * N; i++) if (malla.puntos[i * 4 + 3] < 50) lista.push(i); const K = Math.max(1, Math.min(Vista3D.nucleos || 16, (navigator.hardwareConcurrency || 4) - 1)), total = lista.length * pasadas, trozo = k => { const n = Math.ceil((lista.length - k) / K), p = new Float32Array(n * 4); for (let i = 0; i < n; i++) p.set(malla.puntos.subarray(lista[k + i * K] * 4, lista[k + i * K] * 4 + 4), i * 4); return p; };
+    const lamp = v.ajustes.lamparas ? vol.estancias.filter(e => e.reg > 1 && !e.abierta) : [], escena = { n: caras.length + lunas.length, q, tono: [1, .87, .72], lamparas: new Float32Array([...lamp.flatMap(e => [e.centro[0], vol.H - .12, e.centro[1], 1.5 * Math.max(.4, Math.min(2.2, e.area / 12))]), ...vol.luces.flatMap(q => [q.o[0] + q.U[0] * q.w / 2 + q.V[0] * .12, q.o[1] - .05, q.o[2] + q.U[2] * q.w / 2 + q.V[2] * .12, .07 * q.w])]), ...luzExterior() };
+    const lista = []; for (let i = 0; i < N * N; i++) if (malla.puntos[i * 4 + 3] < 50) lista.push(i);
+    const puntos = malla.cual.length ? malla.puntos.slice() : malla.puntos; if (malla.cual.length) { // la cara de dentro de una puerta se ve al abrirla: su luz se calcula abierta
+      const M = vol.hojas.map((h, j) => h.corre ? null : giroHoja(j, { de: 0, a: 1, k: 1 })), p = new (T().Vector3)(); for (const i of lista) { const c = vol.caras[malla.cual[i]], m = c.hoja !== undefined && M[c.hoja], h = m && vol.hojas[c.hoja]; if (!m || c.n[0] * h.fuera[0] + c.n[2] * h.fuera[1] > -.9) continue; p.fromArray(puntos, i * 4).applyMatrix4(m).toArray(puntos, i * 4); p.fromArray(c.n).transformDirection(m); puntos[i * 4 + 3] = Math.atan2(p.z, p.x); }
+    }
+    const K = Math.max(1, Math.min(Vista3D.nucleos || 16, (navigator.hardwareConcurrency || 4) - 1)), total = lista.length * pasadas, trozo = k => { const n = Math.ceil((lista.length - k) / K), p = new Float32Array(n * 4); for (let i = 0; i < n; i++) p.set(puntos.subarray(lista[k + i * K] * 4, lista[k + i * K] * 4 + 4), i * 4); return p; };
     v.parar = false; v.calculando = true; const t0 = performance.now(), hechos = new Float64Array(K), listos = new Uint8Array(K), obreros = []; let vistas = 0, proxima = 0, minimo = 0, solo = false;
     const recibe = (k, m) => { const n = Math.ceil((lista.length - k) / K), sobra = m.hechos - m.pasada * n; for (let i = 0; i < n; i++) { const z = lista[k + i * K] * 4; L.suma[z] = m.suma[i * 3]; L.suma[z + 1] = m.suma[i * 3 + 1]; L.suma[z + 2] = m.suma[i * 3 + 2]; L.suma[z + 3] = m.pasada + (i < sobra ? 1 : 0); } };
     const cuenta = () => { const h = hechos.reduce((a, b) => a + b, 0); minimo = Math.min(...hechos.map((x, k) => Math.floor(x / Math.ceil((lista.length - k) / K)))); avisa({ parte: Math.min(1, h / total), s: (performance.now() - t0) / 1000, pasada: minimo, pasadas, N, nucleos: solo ? 1 : K }); };
     const toca = () => { const s = (performance.now() - t0) / 1000; return minimo > 0 && s > proxima; }, ensena = () => { L.vueltas = Math.max(1, minimo); mostrarLuz(); vistas++; proxima = (performance.now() - t0) / 1000 + Math.min(40, 5 * 2 ** vistas); };
-    const acabar = () => { v.calculada = false; v.sol.intensity = 2.4; v.ambiente.intensity = 2.5; for (const m of v.materiales) { m.lightMap = null; m.userData.conLuz = false; m.needsUpdate = true; } exponer(); };
+    const acabar = () => { v.calculada = false; v.sol.intensity = 2.4; v.ambiente.intensity = 2.5; for (const m of v.materiales) { m.lightMap = null; m.userData.conLuz = false; if (m.userData.hondo) m.vertexColors = true; m.needsUpdate = true; } exponer(); };
     try {
       let bien = false;
       try { // con trabajadores
@@ -265,7 +287,7 @@ void main(){ ivec2 xy=ivec2(gl_FragCoord.xy), lim=textureSize(luz,0); vec4 a=tex
     const movil = matchMedia('(pointer:coarse)').matches || (navigator.deviceMemory || 8) < 4, N = Vista3D.atlas || Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), movil ? 1024 : 2048);
     r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.toneMapping = X.AgXToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = X.PCFSoftShadowMap; r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = true;
     const vol = Volumen.crear(plan), malla = mallar(vol, N), escena = new Scene(), camara = new PerspectiveCamera(50, 1, .05, 200);
-    v = { caja, lona, renderer: r, vol, malla, N, puede, escena, camara, plan, pieles: [], materiales: [], acabados: new Map(), texturas: new Map(), dentro: 0, mando: [0, 0], teclas: new Set(), vel: [0, 0, 0], viaje: null, focos: [], cristales: [], lunas: [], herrajes: [], vidrios: new Map(), ajustes: { sol: 215, altura: 38, norte: 0, giro: 0, vista: '', lamparas: true, techo: false, ...ajustes }, plana: new OrthographicCamera(-1, 1, 1, -1, 0, 1), escenaPlana: new Scene(), lamina: new Mesh(new PlaneGeometry(2, 2)) };
+    v = { caja, lona, renderer: r, vol, malla, N, puede, escena, camara, plan, pieles: [], materiales: [], acabados: new Map(), texturas: new Map(), dentro: 0, mando: [0, 0], teclas: new Set(), vel: [0, 0, 0], viaje: null, focos: [], cristales: [], lunas: [], herrajes: [], leds: [], abiertas: new Map(), vidrios: new Map(), ajustes: { sol: 215, altura: 38, norte: 0, giro: 0, vista: '', lamparas: true, techo: false, ...ajustes }, plana: new OrthographicCamera(-1, 1, 1, -1, 0, 1), escenaPlana: new Scene(), lamina: new Mesh(new PlaneGeometry(2, 2)) };
     v.lamina.frustumCulled = false; v.escenaPlana.add(v.lamina);
     const at = { position: new BufferAttribute(malla.pos, 3), normal: new BufferAttribute(malla.nor, 3), color: new BufferAttribute(malla.col.filter((_, i) => i % 4 < 3), 3), uv1: new BufferAttribute(malla.uv1, 2) };
     // Los reflejos se toman desde un punto; esto los corrige para cada punto de la estancia, como si rebotaran en sus paredes.
@@ -356,7 +378,7 @@ void main(){ ivec2 xy=ivec2(gl_FragCoord.xy), lim=textureSize(luz,0); vec4 a=tex
     const zum = k => { v.camara.fov = Math.max(25, Math.min(95, v.camara.fov * k)); v.camara.updateProjectionMatrix(); pinta(); };
     c.addEventListener('wheel', e => { if (v.dentro) { e.preventDefault(); zum(e.deltaY > 0 ? 1.06 : .94); } }, { passive: false });
     const sube = e => {
-      dedos.delete(e.pointerId); const corto = e.type === 'pointerup' && ini && ini[2] < 8; ini = null; if (corto && v.alTocar) { const q = tocar(e); if (q) v.alTocar(...q); return; } const h = corto ? punto(e) : null; if (!h) return;
+      dedos.delete(e.pointerId); const corto = e.type === 'pointerup' && ini && ini[2] < 8; ini = null; if (corto && v.alTocar) { const q = tocar(e); if (q) v.alTocar(...q); return; } if (corto && v.dentro && v.vol.hojas.length) { const q = tocar(e), k = q && q[0] >= 0 && v.vol.caras[q[0]], el = q?.[2]?.el || k && (k.hoja !== undefined || k.cat === 'interior') && k.el; if (el && seAbre(el)) return abrirPuertas(el); } const h = corto ? punto(e) : null; if (!h) return;
       if (!v.dentro) { const q = h.suelo && zona(h.x, h.z); if (q) irA(q.id); } else if (zona(h.x, h.z) || h.suelo) viajar(h.x, h.z);
     };
     c.addEventListener('pointerup', sube); c.addEventListener('pointercancel', sube); c.addEventListener('pointerleave', () => { if (v && v.diana.visible) { v.diana.visible = false; pinta(); } });
@@ -368,5 +390,5 @@ void main(){ ivec2 xy=ivec2(gl_FragCoord.xy), lim=textureSize(luz,0); vec4 a=tex
     if (!v) return; const x = v; v = null; x.parar = true; for (const [n, f] of x.oyentes || []) removeEventListener(n, f); x.vigia?.disconnect(); x.orbita?.dispose(); for (const k of x.luz ? ['a', 'c', 'd', 'medida', 'puntos', 'ts', 'limpia', 'mide'] : []) x.luz[k].dispose();
     x.entorno?.dispose(); x.cielo?.material.uniforms.foto.value?.dispose(); for (const p of x.texturas.values()) p.then(t => t.dispose(), () => {}); x.escena.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose?.(); }); x.renderer.dispose(); x.renderer.forceContextLoss(); x.lona.remove();
   }
-  return { abrir, cerrar, calcular, vestir, marcar, marcarPiezas, irA, fuera, ajustar, mover: (x, y) => { if (v) { v.mando = [x, y]; seguir(); } }, ponerse: (x, z) => { if (v?.dentro && zona(x, z)) entrar(x, z); }, alPintar: f => { if (v) v.alPintar = f; }, parar: () => { if (v) v.parar = true; }, get estado() { return v; } };
+  return { abrir, abrirPuertas, seAbre, situar: q => { entrar(q.x, q.z, q.rumbo); v.cabeceo = q.cabeceo; for (const [el, n] of q.abiertas || []) if (n && seAbre(el)) abrirPuertas(el, n, true); mirar(); if (v.calculada) reflejos(); }, get sitio() { return v?.dentro ? { x: v.camara.position.x, z: v.camara.position.z, rumbo: v.rumbo, cabeceo: v.cabeceo, abiertas: [...v.abiertas].map(([el, q]) => [el, q.a]) } : null; }, cerrar, calcular, vestir, marcar, marcarPiezas, irA, fuera, ajustar, mover: (x, y) => { if (v) { v.mando = [x, y]; seguir(); } }, ponerse: (x, z) => { if (v?.dentro && zona(x, z)) entrar(x, z); }, alPintar: f => { if (v) v.alPintar = f; }, parar: () => { if (v) v.parar = true; }, get estado() { return v; } };
 })();

@@ -2,8 +2,8 @@
 /* Pinturas y suelos, sin interfaz: qué acabado lleva cada superficie y cómo se divide en zonas. */
 const Acabados = (() => {
   const Formas_ = typeof Formas !== 'undefined' ? Formas : require('./formas.js');
-  const INICIO = { pared: { m: 'pintura', c: '#e9e8e5' }, exterior: { m: 'pintura', c: '#cec5b9' }, techo: { m: 'pintura', c: '#eeedea' }, suelo: { m: 'laminate_floor_02' }, terraza: { m: 'gres_60', c: '#cfc6b8' }, armario: { m: 'lacado', c: '#e5e2dd' }, puerta: { m: 'lacado', c: '#e2dfda' }, pvc: { m: 'lacado', c: '#eaeae8' }, aluminio: { m: 'lacado', c: '#555759' } };
-  const CARPINTERIA = /(^|:)(puerta|marco|ventana|armario|tirador|asa|cristal|luna|mampara)(:|$)/;
+  const INICIO = { pared: { m: 'pintura', c: '#e9e8e5' }, exterior: { m: 'pintura', c: '#cec5b9' }, techo: { m: 'pintura', c: '#eeedea' }, suelo: { m: 'laminate_floor_02' }, terraza: { m: 'gres_60', c: '#cfc6b8' }, armario: { m: 'lacado', c: '#e5e2dd' }, interior: { m: 'lacado_mate', c: '#e9e4da' }, puerta: { m: 'lacado', c: '#e2dfda' }, pvc: { m: 'lacado', c: '#eaeae8' }, aluminio: { m: 'lacado', c: '#555759' } };
+  const CARPINTERIA = /(^|:)(puerta|marco|ventana|armario|interior|tirador|asa|cristal|luna|mampara)(:|$)/;
   const METAL = { m: 'metalizado', c: '#c3c4c2' };
   const tipo = c => c.cat ? c.mat === 'metal' ? '' : c.cat : c.mat === 'suelo' || c.mat === 'terraza' ? 'suelo' : c.mat === 'techo' ? 'techo' : c.due && (c.mat === 'pared' || c.mat === 'exterior' && c.reg > 1) ? 'pared' : '';
   const datos = p => p.acabados ||= { base: {}, zonas: [] };
@@ -45,7 +45,7 @@ const Acabados = (() => {
   const valor = (d, el, cat, lado) => d && (lado && d[el + ':' + cat + ':' + lado] || d[el + ':' + cat] || d[cat]) || '';
   const tirador = (plan, t) => valor(plan.acabados?.tiradores, t.el, t.cat, t.lado) || t.ini;
   const clase = E => E.tipo === 'mampara' ? 'mampara' : E.cats[0] === 'puerta' ? 'luna' : 'cristal', cristal = (plan, el, cat) => valor(plan.acabados?.cristales, el, cat) || 'claro';
-  const lleva = (E, cat) => E.cats.includes(cat) || (cat === 'asa' ? E.cats[0] === 'armario' : cat === 'tirador' ? E.tipo === 'puerta' : clase(E) === cat && E.cats[0] !== 'armario');
+  const lleva = (E, cat) => E.cats.includes(cat) || cat === 'interior' && E.cats[0] === 'armario' || (cat === 'asa' ? E.cats[0] === 'armario' : cat === 'tirador' ? E.tipo === 'puerta' : clase(E) === cat && E.cats[0] !== 'armario');
   const ponerTirador = (plan, vol, c, alcance, id, o) => ponerElemento(plan, vol, c, alcance, id, o, datos(plan).tiradores ||= {}), ponerCristal = (plan, vol, c, alcance, id, o) => ponerElemento(plan, vol, c, alcance === 'cara' ? 'esta' : alcance, id, o, datos(plan).cristales ||= {});
   const toca = (vol, c, k, alcance, { cats, reg }) => cats.includes(k.cat) && (alcance === 'casa' || (alcance === 'estancia' ? !!vol.elementos.get(k.el)?.regs.includes(reg) : k.el === c.el && (alcance !== 'cara' || !k.lado || k.lado === c.lado))); // tiradores y cristales a los que llega un alcance
   function ponerElemento(plan, vol, c, alcance, f, { cats = [c.cat], reg = 0 } = {}, b = datos(plan).base) {
